@@ -1,4 +1,5 @@
-"""Sidebar: the flight-envelope inputs and the vehicle category."""
+"""The "Flight envelope" bar's inputs: vehicle category and the main
+flight-envelope values, in one row."""
 
 import streamlit as st
 
@@ -48,25 +49,48 @@ CATEGORY_NOTES = {
 }
 
 
+def _inferred_category(state) -> str:
+    """What Auto picks from the current Mach, altitude and mass."""
+    return infer_category(
+        float(state.get("mach", 1.8)), float(state.get("alt_km", 12.0)),
+        float(state.get("mass_kg", 19700.0)),
+    )
+
+
+def current_category(state) -> str:
+    """The vehicle category in force: the picked one, or the inferred one
+    when the category is Auto."""
+    override = state.get("category_override", "general")
+    return _inferred_category(state) if override == "__auto__" else override
+
+
+# Column widths of the bar: category, speed, altitude, mass, nose radius,
+# load, flight time; a hot-section column is added for turbines.
+_BAR_WIDTHS = [1.9, 0.95, 1.0, 1.1, 1.1, 0.85, 1.0]
+
+
 def render_envelope_inputs() -> dict:
-    """Vehicle category and flight-envelope inputs, in the sidebar.
+    """Vehicle category and the main flight-envelope inputs, in one row.
 
     Every widget is bound to a session_state key so presets and loaded
-    JSON files can set it (see ui/state.py). Returns mach, alt_km,
-    mass_kg, R_n, peak_g, vehicle_category and hot_section_temp_K.
+    JSON files can set it (see ui/state.py). The speed box is Mach or
+    km/h, as chosen in the More inputs window. Returns mach, alt_km,
+    mass_kg, R_n, peak_g, flight_duration_s, vehicle_category and
+    hot_section_temp_K.
     """
     s = st.session_state
-    inferred = infer_category(
-        float(s.get("mach", 1.8)), float(s.get("alt_km", 12.0)),
-        float(s.get("mass_kg", 19700.0)),
-    )
+    inferred = _inferred_category(s)
+    # Known before the row is drawn (the widget's new value is already in
+    # session_state), so the row can make room for the turbine input.
+    turbine = current_category(s) == "turbine"
+    cols = st.columns(_BAR_WIDTHS + ([1.1] if turbine else []), gap="small")
 
     def _label(option: str) -> str:
         if option == "__auto__":
             return f"Auto: {VEHICLE_CATEGORIES[inferred]}"
         return VEHICLE_CATEGORIES[option]
 
-    override = st.selectbox(
+    override = cols[0].selectbox(
         "Vehicle category",
         options=["__auto__", *VEHICLE_CATEGORIES],
         format_func=_label,
@@ -76,47 +100,49 @@ def render_envelope_inputs() -> dict:
     )
     vehicle_category = inferred if override == "__auto__" else override
 
-    vel_mode = st.radio(
-        "Speed input", ["Mach", "km/h"], horizontal=True, key="vel_mode",
-    )
-    alt_km = st.number_input(
-        "Altitude (km)", min_value=0.0, max_value=86.0, step=0.5,
-        format="%.1f", key="alt_km",
-    )
-    a_ms = speed_of_sound_ms(alt_km)
-    if vel_mode == "Mach":
-        mach = st.number_input(
-            "Mach number", min_value=0.05, max_value=25.0, step=0.05,
+    if s.get("vel_mode", "Mach") == "Mach":
+        mach = cols[1].number_input(
+            "Mach", min_value=0.05, max_value=25.0, step=0.05,
             format="%.2f", key="mach",
         )
-        st.caption(f"= {mach * a_ms * 3.6:,.0f} km/h at {alt_km:.1f} km")
+        speed_kmh = None
     else:
-        speed_kmh = st.number_input(
+        speed_kmh = cols[1].number_input(
             "Speed (km/h)", min_value=18.0, max_value=30000.0, step=10.0,
             format="%.0f", key="speed_kmh",
         )
-        mach = (speed_kmh / 3.6) / a_ms
-        st.caption(f"= Mach {mach:.3f} at {alt_km:.1f} km")
-
-    mass_kg = st.number_input(
-        "Vehicle mass (kg)", min_value=0.1, max_value=1_000_000.0,
-        step=100.0, format="%.1f", key="mass_kg",
+    alt_km = cols[2].number_input(
+        "Altitude (km)", min_value=0.0, max_value=86.0, step=0.5,
+        format="%.1f", key="alt_km",
     )
-    R_n = st.number_input(
-        "Nose / leading-edge radius (m)", min_value=0.001, max_value=20.0,
+    if speed_kmh is not None:
+        mach = (speed_kmh / 3.6) / speed_of_sound_ms(alt_km)
+    mass_kg = cols[3].number_input(
+        "Mass (kg)", min_value=0.1, max_value=1_000_000.0,
+        step=100.0, format="%.1f", key="mass_kg", help="Vehicle mass.",
+    )
+    R_n = cols[4].number_input(
+        "Nose radius (m)", min_value=0.001, max_value=20.0,
         step=0.005, format="%.3f", key="R_n",
-        help="Sets the stagnation-point heat flux above Mach 5 (smaller "
-             "radius, hotter). Capsules 0.5–5 m, aircraft noses 0.1–0.5 m, "
-             "sharp leading edges 0.01–0.1 m.",
+        help="Nose or leading-edge radius. Sets the stagnation-point heat "
+             "flux above Mach 5 (smaller radius, hotter). Capsules 0.5–5 m, "
+             "aircraft noses 0.1–0.5 m, sharp leading edges 0.01–0.1 m.",
     )
-    peak_g = st.number_input(
-        "Peak load factor (g)", min_value=0.1, max_value=30.0, step=0.5,
-        format="%.1f", key="peak_g",
+    peak_g = cols[5].number_input(
+        "Load (g)", min_value=0.1, max_value=30.0, step=0.5,
+        format="%.1f", key="peak_g", help="Peak load factor.",
+    )
+    flight_duration_s = cols[6].number_input(
+        "Flight (s)", min_value=1.0, max_value=86400.0,
+        step=10.0, format="%.0f", key="flight_duration_s",
+        help="Flight duration. Below 300 s, metals are checked at the peak "
+             "back-face temperature of the panel (1D transient solver) "
+             "instead of the steady wall temperature.",
     )
     hot_section_temp_K = None
-    if vehicle_category == "turbine":
-        hot_section_temp_K = st.number_input(
-            "Hot-section metal temperature (K)", min_value=500.0,
+    if turbine:
+        hot_section_temp_K = cols[7].number_input(
+            "Hot-section temp (K)", min_value=500.0,
             max_value=2500.0, step=25.0, format="%.0f",
             key="hot_section_temp_K",
             help="Blade metal temperature after cooling. Modern cooled "
@@ -129,6 +155,7 @@ def render_envelope_inputs() -> dict:
         "mass_kg": mass_kg,
         "R_n": R_n,
         "peak_g": peak_g,
+        "flight_duration_s": flight_duration_s,
         "vehicle_category": vehicle_category,
         "hot_section_temp_K": hot_section_temp_K,
     }

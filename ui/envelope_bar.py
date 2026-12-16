@@ -1,11 +1,18 @@
-"""Sidebar: example picker, envelope inputs, more inputs, sensitivity
-settings and save / load."""
+"""Inputs above the results: example chips, the "Flight envelope" bar and
+the "More inputs" window (rarely changed inputs, sensitivity sweep, save /
+load).
+
+The bar's inputs are always on the page; the window's are drawn only while
+it is open, and a summary line under the bar shows their values.
+"""
 
 import datetime
+from collections.abc import Mapping
 from pathlib import Path
 
 import streamlit as st
 
+from core.physics_engine import speed_of_sound_ms
 from core.session import json_to_session, session_to_json
 
 from ui.formatting import make_slug
@@ -20,6 +27,70 @@ from ui.state import (
     stage_bundled_preset_if_needed,
 )
 
+# Session-state keys of the inputs in the More inputs window.
+POPUP_KEYS = (
+    "vel_mode",
+    "epsilon",
+    "char_len",
+    "design_lifetime_hours",
+    "panel_thickness_mm",
+    "cost_ceiling_usd",
+    "run_sensitivity",
+    "sens_mach_delta_pct",
+    "sens_mass_delta_pct",
+    "sens_Rn_delta_pct",
+    "sens_g_delta_pct",
+    "sens_n_samples",
+)
+
+
+def keep_popup_values(state) -> None:
+    """Keep the window's values while it is closed.
+
+    Streamlit forgets a widget's value at the end of any run that does not
+    draw that widget, and the window's widgets are drawn only while it is
+    open. Writing each value back at the top of the run makes it a plain
+    session value, which Streamlit keeps.
+    """
+    for key in POPUP_KEYS:
+        if key in state:
+            state[key] = state[key]
+
+
+def popup_summary(state: Mapping) -> str:
+    """One line with the window's values, shown under the bar."""
+    a_ms = speed_of_sound_ms(float(state["alt_km"]))
+    if state.get("vel_mode", "Mach") == "Mach":
+        speed = f"= {float(state['mach']) * a_ms * 3.6:,.0f} km/h"
+    else:
+        speed = f"= Mach {float(state['speed_kmh']) / 3.6 / a_ms:.2f}"
+    return " · ".join([
+        speed,
+        f"ε {float(state['epsilon']):.2f}",
+        f"L {float(state['char_len']):.1f} m",
+        f"life {float(state['design_lifetime_hours']):,.0f} h",
+        f"panel {float(state['panel_thickness_mm']):.1f} mm",
+        f"budget ${float(state['cost_ceiling_usd']):,.0f}",
+        "sensitivity " + ("on" if state.get("run_sensitivity") else "off"),
+    ])
+
+
+def _popup_values(state: Mapping) -> dict:
+    """The window's inputs in the form the pipeline takes."""
+    return dict(
+        epsilon=float(state["epsilon"]),
+        char_len=float(state["char_len"]),
+        design_lifetime_hours=float(state["design_lifetime_hours"]),
+        panel_thickness_m=float(state["panel_thickness_mm"]) / 1000.0,
+        cost_ceiling_usd=float(state["cost_ceiling_usd"]),
+        run_sensitivity=bool(state.get("run_sensitivity", False)),
+        sens_mach_delta_frac=state["sens_mach_delta_pct"] / 100.0,
+        sens_mass_delta_frac=state["sens_mass_delta_pct"] / 100.0,
+        sens_Rn_delta_frac=state["sens_Rn_delta_pct"] / 100.0,
+        sens_g_delta_frac=state["sens_g_delta_pct"] / 100.0,
+        sens_n_samples=int(state["sens_n_samples"]),
+    )
+
 
 def _bundled_examples() -> dict[str, Path]:
     """Display label -> JSON path for every file in presets/."""
@@ -33,88 +104,18 @@ def _bundled_examples() -> dict[str, Path]:
     return examples
 
 
-def _render_example_picker() -> None:
-    examples = _bundled_examples()
-    choice = st.selectbox(
-        "Example",
-        options=[*sorted(examples), BUNDLED_PLACEHOLDER],
-        key="bundled_example_select",
-        help="Loads a documented envelope into the inputs below. Edit any "
-             "input afterwards; pick Custom to keep your own values.",
-    )
-    if choice in examples:
-        notes = json_to_session(examples[choice].read_text(encoding="utf-8")).notes
-        if notes:
-            # Notes are shared with the LaTeX report, which writes --- for a dash.
-            st.caption(notes.replace("---", "—"))
+def selected_example_notes() -> str:
+    """Description of the selected example; empty for Custom envelope."""
+    path = _bundled_examples().get(st.session_state.get("bundled_example_select"))
+    if path is None:
+        return ""
+    notes = json_to_session(path.read_text(encoding="utf-8")).notes
+    # Notes are shared with the LaTeX report, which writes --- for a dash.
+    return notes.replace("---", "—")
 
 
-def _render_more_inputs() -> dict:
-    with st.expander("More inputs"):
-        epsilon = st.number_input(
-            "Wall emissivity ε", min_value=0.05, max_value=1.0, step=0.01,
-            format="%.2f", key="epsilon",
-            help="Used in the radiative-equilibrium wall temperature above Mach 5.",
-        )
-        char_len = st.number_input(
-            "Characteristic length L (m)", min_value=0.1, max_value=200.0,
-            step=0.5, format="%.1f", key="char_len",
-            help="Vehicle length. The load is spread over a disc of this "
-                 "diameter, so mechanical stress is small (see README limitations).",
-        )
-        flight_duration_s = st.number_input(
-            "Flight duration (s)", min_value=1.0, max_value=86400.0,
-            step=10.0, format="%.0f", key="flight_duration_s",
-            help="Below 300 s, metals are checked at the peak back-face "
-                 "temperature of the panel (1D transient solver) instead of "
-                 "the steady wall temperature.",
-        )
-        design_lifetime_hours = st.number_input(
-            "Design lifetime (h)", min_value=0.1, max_value=200_000.0,
-            step=100.0, format="%.0f", key="design_lifetime_hours",
-            help="Time at wall temperature for the Larson–Miller creep check.",
-        )
-        panel_thickness_mm = st.number_input(
-            "Panel thickness (mm)", min_value=0.1, max_value=50.0, step=0.1,
-            format="%.1f", key="panel_thickness_mm",
-            help="Wall thickness for the transient solver (flights under 300 s).",
-        )
-        cost_ceiling_usd = st.number_input(
-            "Material budget (USD)", min_value=10_000.0,
-            max_value=1_000_000_000.0, step=50_000.0, format="%.0f",
-            key="cost_ceiling_usd",
-            help="Used by the trade-off view and the PDF report. "
-                 "Order-of-magnitude prices only.",
-        )
-    return dict(
-        epsilon=epsilon,
-        char_len=char_len,
-        flight_duration_s=flight_duration_s,
-        design_lifetime_hours=design_lifetime_hours,
-        panel_thickness_m=float(panel_thickness_mm) / 1000.0,
-        cost_ceiling_usd=cost_ceiling_usd,
-    )
-
-
-def _render_sensitivity_inputs() -> dict:
-    with st.expander("Sensitivity sweep"):
-        st.caption("Re-runs the screen with each input moved ± a percentage "
-                   "and counts how often each material stays viable.")
-        run = st.checkbox("Run sensitivity sweep", key="run_sensitivity")
-        mach = st.slider("Mach ±%", 1, 30, step=1, key="sens_mach_delta_pct")
-        mass = st.slider("Mass ±%", 1, 40, step=1, key="sens_mass_delta_pct")
-        r_n = st.slider("Nose radius ±%", 1, 40, step=1, key="sens_Rn_delta_pct")
-        g = st.slider("Load factor ±%", 1, 50, step=1, key="sens_g_delta_pct")
-        n = st.slider("Samples per input", 3, 21, step=2, key="sens_n_samples",
-                      help="Total runs = 4 × this value.")
-    return dict(
-        run_sensitivity=run,
-        sens_mach_delta_frac=mach / 100.0,
-        sens_mass_delta_frac=mass / 100.0,
-        sens_Rn_delta_frac=r_n / 100.0,
-        sens_g_delta_frac=g / 100.0,
-        sens_n_samples=int(n),
-    )
+def _section(title: str) -> None:
+    st.markdown(f'<div class="bar-title">{title}</div>', unsafe_allow_html=True)
 
 
 def _render_session_io(inputs: dict) -> None:
@@ -147,7 +148,7 @@ def _render_session_io(inputs: dict) -> None:
         if uploaded is None:
             return
         # Load each file once; the staged values apply on the next run,
-        # before any widget is created (see render_sidebar).
+        # before any widget is created (see render_envelope_bar).
         fingerprint = (uploaded.name, uploaded.size)
         if st.session_state.get("_last_uploaded_session") == fingerprint:
             return
@@ -168,31 +169,103 @@ def _render_session_io(inputs: dict) -> None:
         st.rerun()
 
 
-def render_sidebar() -> dict:
-    """Render the whole sidebar and return every input value."""
+@st.dialog("More inputs", width="large")
+def _more_inputs_window(bar_inputs: dict) -> None:
+    """The window: speed unit, rarely changed inputs, sensitivity sweep,
+    save / load. Changes apply to the results on Apply."""
+    st.radio("Speed input", ["Mach", "km/h"], horizontal=True, key="vel_mode",
+             help="The unit of the speed box in the Flight envelope bar.")
+    left, right = st.columns(2, gap="large")
+    with left:
+        _section("Surface and size")
+        st.number_input(
+            "Wall emissivity ε", min_value=0.05, max_value=1.0, step=0.01,
+            format="%.2f", key="epsilon",
+            help="Used in the radiative-equilibrium wall temperature above Mach 5.",
+        )
+        st.number_input(
+            "Characteristic length L (m)", min_value=0.1, max_value=200.0,
+            step=0.5, format="%.1f", key="char_len",
+            help="Vehicle length. The load is spread over a disc of this "
+                 "diameter, so mechanical stress is small (see README limitations).",
+        )
+        _section("Life and panel")
+        st.number_input(
+            "Design lifetime (h)", min_value=0.1, max_value=200_000.0,
+            step=100.0, format="%.0f", key="design_lifetime_hours",
+            help="Time at wall temperature for the Larson–Miller creep check.",
+        )
+        st.number_input(
+            "Panel thickness (mm)", min_value=0.1, max_value=50.0, step=0.1,
+            format="%.1f", key="panel_thickness_mm",
+            help="Wall thickness for the transient solver (flights under 300 s).",
+        )
+        _section("Budget")
+        st.number_input(
+            "Material budget (USD)", min_value=10_000.0,
+            max_value=1_000_000_000.0, step=50_000.0, format="%.0f",
+            key="cost_ceiling_usd",
+            help="Used by the trade-off view and the PDF report. "
+                 "Order-of-magnitude prices only.",
+        )
+    with right:
+        _section("Sensitivity sweep")
+        st.caption("Re-runs the screen with each input moved ± a percentage "
+                   "and counts how often each material stays viable.")
+        st.checkbox("Run sensitivity sweep", key="run_sensitivity")
+        a, b = st.columns(2)
+        a.number_input("Mach ±%", min_value=1, max_value=30, step=1,
+                       key="sens_mach_delta_pct")
+        b.number_input("Mass ±%", min_value=1, max_value=40, step=1,
+                       key="sens_mass_delta_pct")
+        a.number_input("Nose radius ±%", min_value=1, max_value=40, step=1,
+                       key="sens_Rn_delta_pct")
+        b.number_input("Load factor ±%", min_value=1, max_value=50, step=1,
+                       key="sens_g_delta_pct")
+        a.selectbox("Samples per input", list(range(3, 22, 2)), key="sens_n_samples",
+                    help="Odd, so the nominal value is one of the samples. "
+                         "Total runs = 4 × this value.")
+    _render_session_io(bar_inputs | _popup_values(st.session_state))
+    if st.button("Apply", type="primary", key="apply_more_inputs"):
+        st.rerun()
+
+
+def render_envelope_bar() -> dict:
+    """Example chips, the Flight envelope bar and its More inputs window.
+    Returns every input value."""
+    state = st.session_state
     # Streamlit only lets code set a widget's value before that widget is
     # created in the run, so presets and uploaded files are applied here,
     # first. On the very first visit the default example is loaded.
-    if "_pending_example_select" in st.session_state:
-        st.session_state["bundled_example_select"] = st.session_state.pop(
-            "_pending_example_select")
-    st.session_state.setdefault("bundled_example_select", DEFAULT_EXAMPLE)
+    if "_pending_example_select" in state:
+        state["bundled_example_select"] = state.pop("_pending_example_select")
+    state.setdefault("bundled_example_select", DEFAULT_EXAMPLE)
+    if state["bundled_example_select"] is None:
+        # Clicking the selected chip again clears it: that is a custom
+        # envelope, and the inputs keep their values.
+        state["bundled_example_select"] = BUNDLED_PLACEHOLDER
     stage_bundled_preset_if_needed()
-    if "_pending_category_override" in st.session_state:
-        st.session_state["category_override"] = st.session_state.pop(
-            "_pending_category_override")
-    if "_pending_session_values" in st.session_state:
-        for key, value in st.session_state.pop("_pending_session_values").items():
-            st.session_state[key] = value
+    if "_pending_category_override" in state:
+        state["category_override"] = state.pop("_pending_category_override")
+    if "_pending_session_values" in state:
+        for key, value in state.pop("_pending_session_values").items():
+            state[key] = value
     seed_session_state_defaults()
+    keep_popup_values(state)
 
-    with st.sidebar:
-        st.markdown("## MATVEC")
-        st.caption("Materials screening for high-speed flight")
-        _render_example_picker()
-        st.markdown("**Flight envelope**")
-        inputs = render_envelope_inputs()
-        inputs |= _render_more_inputs()
-        inputs |= _render_sensitivity_inputs()
-        _render_session_io(inputs)
-    return inputs
+    st.pills(
+        "Example", [*sorted(_bundled_examples()), BUNDLED_PLACEHOLDER],
+        key="bundled_example_select",
+        help="Loads a documented envelope into the inputs below. Edit any "
+             "input afterwards; pick Custom envelope to keep your own values.",
+    )
+    with st.container(border=True, key="envelope_bar"):
+        _section("Flight envelope")
+        bar_inputs = render_envelope_inputs()
+        summary, more = st.columns([5, 1.3], vertical_alignment="center")
+        summary.markdown(f'<div class="summary">{popup_summary(state)}</div>',
+                         unsafe_allow_html=True)
+        if more.button("More inputs", icon=":material/tune:",
+                       key="open_more_inputs", width="stretch"):
+            _more_inputs_window(bar_inputs)
+    return bar_inputs | _popup_values(state)

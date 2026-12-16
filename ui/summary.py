@@ -10,21 +10,7 @@ import streamlit as st
 
 from ui.charts import margin_map
 from ui.materials_table import failure_counts, ranking_rule
-from ui.setup_form import CATEGORY_NOTES, VEHICLE_CATEGORIES
-
-
-def envelope_caption(physics, vehicle_category: str) -> str:
-    """One line restating the envelope the results belong to."""
-    category = VEHICLE_CATEGORIES.get(vehicle_category, vehicle_category)
-    return " · ".join([
-        f"Mach {physics.peak_mach:.2f}",
-        f"{physics.cruise_altitude_km:.1f} km",
-        f"{physics.vehicle_mass_kg:,.0f} kg",
-        f"{physics.peak_g_load:.1f} g",
-        f"{physics.flight_duration_s:,.0f} s flight",
-        category,
-        physics.flight_regime,
-    ])
+from ui.setup_form import CATEGORY_NOTES
 
 
 def wall_temperature_summary(physics) -> tuple[str, str, str]:
@@ -63,9 +49,13 @@ def top_candidate_sentence(result, vehicle_category: str) -> str | None:
     )
 
 
-def render_header(system_label: str, physics, vehicle_category: str) -> None:
+def render_header(system_label: str, notes: str) -> None:
+    """Kicker line, the vehicle's name and the example's description."""
+    st.markdown('<div class="kicker">MATVEC &middot; concept-phase materials '
+                'screening</div>', unsafe_allow_html=True)
     st.title(system_label)
-    st.caption(envelope_caption(physics, vehicle_category))
+    if notes:
+        st.caption(notes)
 
 
 def render_verdict(physics, result, vehicle_category: str) -> None:

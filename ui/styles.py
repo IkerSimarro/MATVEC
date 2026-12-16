@@ -31,6 +31,15 @@ h1 { font-size: 2.6rem !important; letter-spacing: -.01em; }
 }
 /* One-line monospace summary of the values set in the More inputs window. */
 .summary { font: 400 .8rem/1.4 "IBM Plex Mono", monospace; color: #55554f; }
+/* The Flight envelope bar: a light panel under a heavy rule. The +/- step
+   buttons are hidden there (values are typed), and values use monospace. */
+.st-key-envelope_bar {
+    background: #f6f6f2; border: 1px solid #d4d4cc !important;
+    border-top: 2px solid #1b1b1b !important; border-radius: 0 !important;
+}
+.st-key-envelope_bar [data-testid="stNumberInputStepDown"],
+.st-key-envelope_bar [data-testid="stNumberInputStepUp"] { display: none; }
+.st-key-envelope_bar input { font-family: "IBM Plex Mono", monospace; }
 /* Verdict metrics: a rule above each column instead of a box around it. */
 [data-testid="stColumn"]:has([data-testid="stMetric"]) {
     border: none !important; border-top: 1px solid #1b1b1b !important;

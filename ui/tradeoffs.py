@@ -127,7 +127,7 @@ def show_sensitivity(sensitivity: SensitivityResult | None) -> None:
     """Results of the optional sweep (core/sensitivity.py)."""
     st.subheader("Sensitivity")
     if sensitivity is None:
-        st.caption("Tick “Run sensitivity sweep” in the sidebar to see how "
+        st.caption("Tick “Run sensitivity sweep” in More inputs to see how "
                    "each passing material holds up when the inputs move.")
         return
     if not sensitivity.materials:

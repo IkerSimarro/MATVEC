@@ -8,7 +8,7 @@ from core.physics_engine import speed_of_sound_ms
 from core.session import SessionSchema, json_to_session
 
 
-# The sidebar's "Example" picker lists every *.json file here. The files
+# The "Example" chips above the input bar list every *.json file here. The files
 # are generated from core.presets.CANONICAL_PRESETS by
 # scripts/generate_example_presets.py.
 PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
@@ -30,7 +30,7 @@ BUNDLED_PLACEHOLDER = "Custom envelope"
 # parses the uploaded bytes, validates via json_to_session, then stages
 # every resulting widget value in "_pending_session_values" and
 # triggers a rerun — the staging key is drained at the very top of
-# render_sidebar() BEFORE widgets instantiate, which is Streamlit's only
+# render_envelope_bar() BEFORE widgets instantiate, which is Streamlit's only
 # legal way to programmatically set a widget's value.
 # ---------------------------------------------------------------------------
 
@@ -43,7 +43,7 @@ def build_session_from_widgets(
     panel_thickness_m: float = 0.002,
     cost_ceiling_usd: float | None = None,
 ) -> SessionSchema:
-    """Project the current sidebar widget values into a SessionSchema."""
+    """Project the current input widget values into a SessionSchema."""
     options: dict = {}
     if vehicle_category == "turbine" and hot_section_temp_K is not None:
         options["hot_section_temp_K"] = float(hot_section_temp_K)
@@ -68,7 +68,7 @@ def build_session_from_widgets(
 
 
 def session_to_pending_state(session: SessionSchema) -> dict:
-    """Map a SessionSchema to the session_state keys the sidebar widgets
+    """Map a SessionSchema to the session_state keys the input widgets
     are bound to. Returns a dict suitable for stashing under
     ``_pending_session_values`` (drained on the next rerun).
 
@@ -78,7 +78,7 @@ def session_to_pending_state(session: SessionSchema) -> dict:
     in both velocity modes.
 
     ``flight_duration_s``, ``epsilon``, ``char_len`` are bound to the
-    ADVANCED expander widgets; without exposing them we'd silently
+    More inputs window (or the bar); without exposing them we'd silently
     clip non-default values on upload.
     """
     pending: dict = {
@@ -111,7 +111,7 @@ def session_to_pending_state(session: SessionSchema) -> dict:
     hot_K = session.options.get("hot_section_temp_K")
     if hot_K is not None:
         pending["hot_section_temp_K"] = float(hot_K)
-    # Cost ceiling round-trip: the widget lives in the ADVANCED expander,
+    # Cost ceiling round-trip: the widget lives in the More inputs window,
     # so a JSON download → load cycle must restore it just like flight
     # duration / emissivity / char_len.
     cost_ceiling = session.options.get("cost_ceiling_usd")
@@ -123,14 +123,14 @@ def session_to_pending_state(session: SessionSchema) -> dict:
 def stage_bundled_preset_if_needed() -> None:
     """Direct-stage a bundled-preset's widget values into session_state.
 
-    Runs at the very top of ``render_sidebar()`` BEFORE any widget renders.
+    Runs at the very top of ``render_envelope_bar()`` BEFORE any widget renders.
     Because no widget has instantiated yet, we can write directly to
     ``st.session_state[key]`` without Streamlit's "cannot modify a
     widget-bound key in the same run that creates the widget" error.
 
     This replaces the older pending+rerun staging dance for bundled
     presets, which depended on a two-rerun bridge (post-dropdown handler
-    stashes ``_pending_session_values`` → ``st.rerun()`` → top-of-sidebar
+    stashes ``_pending_session_values`` → ``st.rerun()`` → top-of-run
     drain). That bridge was observed to drop a few specific keys
     (``design_lifetime_hours``, ``panel_thickness_mm``) in some live
     sessions even though headless AppTest reproduced the success path,
@@ -139,7 +139,7 @@ def stage_bundled_preset_if_needed() -> None:
 
     Gate: ``_last_bundled_loaded == choice`` prevents re-staging on
     every rerun — without it, manual edits to staged widgets would be
-    overwritten on the next sidebar repaint.
+    overwritten on the next rerun.
     """
     choice = st.session_state.get("bundled_example_select", BUNDLED_PLACEHOLDER)
     if choice == BUNDLED_PLACEHOLDER:
@@ -176,18 +176,18 @@ def stage_bundled_preset_if_needed() -> None:
 #
 # Why: every form widget binds via key= to a session_state slot. The preset
 # loader and the session-JSON uploader stage values into _pending_*
-# staging keys, drained at the top of render_sidebar() into the live widget
+# staging keys, drained at the top of render_envelope_bar() into the live widget
 # slots. This drain happens BEFORE the widgets render — Streamlit then
 # warns when a widget also passes value= because both paths set the
 # initial value, and Streamlit can't tell which the developer intended.
 #
 # The fix: never pass value= on widgets that participate in the staging
-# pipeline. Use setdefault() once at the top of render_sidebar() to seed the
+# pipeline. Use setdefault() once at the top of render_envelope_bar() to seed the
 # first-run default; from then on session_state holds the live value
 # and the widget reads it via key= alone.
 # ---------------------------------------------------------------------------
-_SIDEBAR_DEFAULTS: dict = {
-    # Flight envelope inputs (ui/setup_form.py)
+_INPUT_DEFAULTS: dict = {
+    # Flight envelope bar (ui/setup_form.py)
     "vel_mode":            "Mach",
     "alt_km":              12.0,
     "mach":                1.8,
@@ -204,7 +204,7 @@ _SIDEBAR_DEFAULTS: dict = {
     # coast vehicles and forced sustained-flight assumptions onto
     # them.
     "category_override":   "general",
-    # Sidebar — advanced expander
+    # More inputs window (ui/envelope_bar.py)
     "epsilon":             0.85,
     "char_len":            10.0,
     "flight_duration_s":   600.0,
@@ -221,7 +221,7 @@ _SIDEBAR_DEFAULTS: dict = {
     # the SessionSchema boundary.
     "panel_thickness_mm":  2.0,
     "cost_ceiling_usd":    1_000_000.0,
-    # Sidebar — sensitivity expander
+    # More inputs window — sensitivity sweep
     "run_sensitivity":     False,
     "sens_mach_delta_pct": 10,
     "sens_mass_delta_pct": 15,
@@ -233,6 +233,6 @@ _SIDEBAR_DEFAULTS: dict = {
 
 def seed_session_state_defaults() -> None:
     """Seed every widget-bound session_state slot with its default value.
-    Called once at the top of render_sidebar() before any widget renders."""
-    for key, default in _SIDEBAR_DEFAULTS.items():
+    Called once at the top of render_envelope_bar() before any widget renders."""
+    for key, default in _INPUT_DEFAULTS.items():
         st.session_state.setdefault(key, default)

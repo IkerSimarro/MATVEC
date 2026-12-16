@@ -14,7 +14,7 @@ from core.sensitivity import SensitivityResult, SensitivitySpec, run_sensitivity
 from ui.export import show_export
 from ui.materials_table import show_diagnosis, show_materials
 from ui.physics_panel import show_equations, show_physics
-from ui.envelope_bar import render_sidebar
+from ui.envelope_bar import render_envelope_bar, selected_example_notes
 from ui.state import build_session_from_widgets
 from ui.styles import CSS
 from ui.summary import render_header, render_verdict, show_margin_map
@@ -24,12 +24,11 @@ from ui.zones import show_component_zones
 st.set_page_config(
     page_title="MATVEC | Materials screening",
     layout="wide",
-    initial_sidebar_state="expanded",
 )
 
 
 def _sensitivity(inputs: dict, session, vehicle_category: str) -> SensitivityResult | None:
-    """Run the optional sweep when the sidebar box is ticked."""
+    """Run the optional sweep when it is ticked in More inputs."""
     if not inputs.get("run_sensitivity"):
         return None
     spec = SensitivitySpec(
@@ -45,7 +44,10 @@ def _sensitivity(inputs: dict, session, vehicle_category: str) -> SensitivityRes
 
 def main() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
-    inputs = render_sidebar()
+    # The header sits above the inputs but is filled in after them, once
+    # an example or a loaded file has set the system label.
+    header_slot = st.container()
+    inputs = render_envelope_bar()
     vehicle_category = inputs["vehicle_category"]
     cost_ceiling_usd = float(inputs.get("cost_ceiling_usd") or 0.0)
 
@@ -72,7 +74,8 @@ def main() -> None:
     result = session_result.match
     sensitivity = _sensitivity(inputs, session, vehicle_category)
 
-    render_header(session.system_label, physics, vehicle_category)
+    with header_slot:
+        render_header(session.system_label, selected_example_notes())
     for warning in result.warnings:
         st.warning(warning)
     render_verdict(physics, result, vehicle_category)

@@ -1,12 +1,13 @@
 """
 Live tests for app.py through Streamlit's AppTest harness.
 
-Page layout under test:
-  * Sidebar: example picker first (SR-71 Blackbird loaded on the first
-    visit), then the vehicle category and envelope inputs, then the
-    "More inputs", sensitivity and save / load expanders.
-  * Main page: header (system label + envelope caption), verdict strip,
-    materials table, then the detail tabs
+Page layout under test (no sidebar):
+  * Header: kicker line, system label, the example's description.
+  * Example chips (SR-71 Blackbird loaded on the first visit), then the
+    "Flight envelope" bar: vehicle category and the main inputs, a summary
+    line and the "More inputs" button that opens a window with the other
+    inputs, the sensitivity sweep and save / load.
+  * Verdict strip, materials table, then the detail tabs
     Physics & equations | Per-zone | Trade-offs | Export.
 
 Run: python -m pytest tests/test_app_live.py -q
@@ -40,7 +41,7 @@ def _safe_get(state, key, default=None):
 
 def _page_text(at) -> str:
     """All visible text of a run: titles, markdown, captions, alerts and
-    metric labels / values, sidebar included."""
+    metric labels / values."""
     parts = []
     for kind in ("title", "markdown", "caption", "info", "warning", "error"):
         parts += [el.value for el in getattr(at, kind)]
@@ -64,17 +65,27 @@ def _run_with_category_override(category):
 
 
 def _run_with_bundled_example(display_label):
-    """Pick an example in the sidebar picker by its label."""
+    """Pick an example chip by its label."""
     at = AppTest.from_file(_APP_PATH, default_timeout=30)
     at.session_state["bundled_example_select"] = display_label
     at.run()
     return at
 
 
+def _run_custom(**values):
+    """Custom envelope with the given input values."""
+    at = AppTest.from_file(_APP_PATH, default_timeout=30)
+    at.session_state["bundled_example_select"] = BUNDLED_PLACEHOLDER
+    for key, value in values.items():
+        at.session_state[key] = value
+    at.run()
+    return at
+
+
 # ---------------------------------------------------------------------------
-# TestSidebarSmoke — every override renders without exceptions
+# TestEnvelopeBarSmoke — every override renders without exceptions
 # ---------------------------------------------------------------------------
-class TestSidebarSmoke(unittest.TestCase):
+class TestEnvelopeBarSmoke(unittest.TestCase):
     """Default render and per-category-override render must not raise."""
 
     def test_default_render_no_exceptions(self):
@@ -88,24 +99,37 @@ class TestSidebarSmoke(unittest.TestCase):
                 at = _run_with_category_override(cat)
                 self.assertEqual(list(at.exception), [])
 
-    def test_example_picker_is_first_in_sidebar_and_loads_sr71(self):
+    def test_example_chips_load_sr71_on_first_visit(self):
         at = _run_default()
-        first = at.sidebar.selectbox[0]
-        self.assertEqual(first.key, "bundled_example_select")
-        self.assertEqual(first.value, "SR-71 Blackbird")
+        chips = at.pills(key="bundled_example_select")
+        self.assertEqual(chips.value, "SR-71 Blackbird")
         self.assertEqual(_safe_get(at.session_state, "mach"), 3.2)
+
+    def test_example_chips_load_concorde(self):
+        at = _run_default()
+        at.pills(key="bundled_example_select").set_value("Concorde").run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(at.title[0].value, "Concorde")
 
     def test_custom_then_example_again_reloads_it(self):
         """Picking Custom envelope and then the same example again must
         reload the example, not keep the edited values."""
         at = _run_default()
         at.session_state["design_lifetime_hours"] = 42.0
-        at.sidebar.selectbox(key="bundled_example_select").select(
-            BUNDLED_PLACEHOLDER).run()
+        at.pills(key="bundled_example_select").set_value(BUNDLED_PLACEHOLDER).run()
         self.assertEqual(_safe_get(at.session_state, "design_lifetime_hours"), 42.0)
-        at.sidebar.selectbox(key="bundled_example_select").select(
-            "SR-71 Blackbird").run()
+        at.pills(key="bundled_example_select").set_value("SR-71 Blackbird").run()
         self.assertEqual(_safe_get(at.session_state, "design_lifetime_hours"), 3000.0)
+
+    def test_deselected_chip_means_custom(self):
+        """Clicking the selected chip again clears it (value None): that is
+        Custom envelope, and the inputs keep their values."""
+        at = _run_default()
+        at.pills(key="bundled_example_select").set_value(None).run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(_safe_get(at.session_state, "bundled_example_select"),
+                         BUNDLED_PLACEHOLDER)
+        self.assertEqual(_safe_get(at.session_state, "mach"), 3.2)
 
 
 # ---------------------------------------------------------------------------
@@ -223,7 +247,7 @@ class TestGoverningEquations(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestPageLayout — inputs in the sidebar; header, verdict, table, tabs
+# TestPageLayout — no sidebar; header, input bar, verdict, table, tabs
 # ---------------------------------------------------------------------------
 class TestPageLayout(unittest.TestCase):
 
@@ -233,26 +257,87 @@ class TestPageLayout(unittest.TestCase):
         at = _run_default()
         self.assertEqual([t.label for t in at.tabs], self.EXPECTED_TAB_LABELS)
 
-    def test_envelope_inputs_are_in_sidebar(self):
+    def test_no_sidebar(self):
         at = _run_default()
-        sidebar_labels = [n.label for n in at.sidebar.number_input]
-        main_labels = [n.label for n in at.main.number_input]
-        for label in ("Altitude (km)", "Mach number", "Vehicle mass (kg)"):
-            self.assertIn(label, sidebar_labels)
-            self.assertNotIn(label, main_labels)
+        self.assertEqual(len(at.sidebar.number_input), 0)
+        self.assertEqual(len(at.sidebar.selectbox), 0)
 
-    def test_category_override_widget_is_in_sidebar(self):
+    def test_bar_inputs_on_main_page(self):
         at = _run_default()
+        labels = [n.label for n in at.main.number_input]
+        for label in ("Mach", "Altitude (km)", "Mass (kg)", "Nose radius (m)",
+                      "Load (g)", "Flight (s)"):
+            self.assertIn(label, labels)
         self.assertEqual(
-            [s.key for s in at.sidebar.selectbox if s.key == "category_override"],
+            [s.key for s in at.main.selectbox if s.key == "category_override"],
             ["category_override"])
 
-    def test_header_states_envelope_and_regime(self):
+    def test_header_shows_kicker_title_and_notes(self):
         at = _run_default()
         self.assertEqual(at.title[0].value, "SR-71 Blackbird")
-        caption = at.main.caption[0].value
-        self.assertIn("Mach 3.20", caption)
-        self.assertIn("supersonic", caption)
+        self.assertTrue(any("concept-phase materials screening" in m.value
+                            for m in at.markdown))
+        self.assertTrue(any("Lockheed SR-71" in c.value for c in at.caption))
+
+    def test_kmh_mode_shows_speed_box(self):
+        """Speed in km/h: the bar shows a Speed box, the summary line
+        the Mach it converts to, and the results use that Mach."""
+        at = _run_custom(vel_mode="km/h", speed_kmh=3438.0, alt_km=25.0)
+        self.assertEqual(list(at.exception), [])
+        labels = [n.label for n in at.main.number_input]
+        self.assertIn("Speed (km/h)", labels)
+        self.assertNotIn("Mach", labels)
+        self.assertIn("= Mach 3.2", _page_text(at))
+        temperature = next(m for m in at.metric
+                           if m.label == "Nose / leading-edge temperature")
+        self.assertEqual(temperature.value, "607 K")  # as SR-71 at Mach 3.2
+
+    def test_turbine_shows_hot_section_input(self):
+        at = _run_custom(category_override="turbine")
+        at.number_input(key="hot_section_temp_K").set_value(1450.0).run()
+        self.assertEqual(list(at.exception), [])
+        labels = [n.label for n in at.main.number_input]
+        self.assertIn("Hot-section temp (K)", labels)
+        temperature = next(m for m in at.metric
+                           if m.label == "Hot-section metal temperature")
+        self.assertEqual(temperature.value, "1450 K")
+
+    def test_popup_value_survives_closing(self):
+        """Streamlit forgets a widget's value on a run that does not draw
+        it; the window's values must survive while it is closed."""
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        at.number_input(key="design_lifetime_hours").set_value(5000.0).run()
+        at.run()
+        at.run()
+        self.assertEqual(_safe_get(at.session_state, "design_lifetime_hours"), 5000.0)
+        self.assertIn("Design lifetime 5,000 h",
+                      "\n".join(el.value for el in at.info))
+
+    def test_json_loaded_in_window_applies_once(self):
+        """A file loaded in the window sets the inputs once; later edits
+        are not overwritten by the same file on the next run."""
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        concorde = (PRESETS_DIR / "concorde.json").read_bytes()
+        at.file_uploader(key="session_json_upload").upload(
+            "concorde.json", concorde, "application/json").run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(_safe_get(at.session_state, "mass_kg"), 78000.0)
+        self.assertEqual(_safe_get(at.session_state, "bundled_example_select"),
+                         BUNDLED_PLACEHOLDER)
+        self.assertEqual(at.title[0].value, "Concorde")
+        at.number_input(key="mass_kg").set_value(70000.0).run()
+        at.run()
+        self.assertEqual(_safe_get(at.session_state, "mass_kg"), 70000.0)
+
+    def test_no_sliders_in_window(self):
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(len(at.slider), 0)
+        self.assertEqual(at.selectbox(key="sens_n_samples").options,
+                         [str(n) for n in range(3, 22, 2)])
 
     def test_verdict_strip_metrics(self):
         labels = [m.label for m in _run_default().metric]
@@ -391,14 +476,14 @@ class TestBundledPresetDirectStaging(unittest.TestCase):
     two-rerun dance was observed to drop these two specific keys in
     live Streamlit sessions even though it round-tripped cleanly
     under headless AppTest. The fix moved the bundled-preset stage
-    step to the very TOP of ``_sidebar()`` (before any widget renders)
+    step to the very TOP of the input code (before any widget renders)
     so the values land directly into ``session_state`` without
     bouncing through ``_pending_session_values``.
     """
 
     def test_sr71_lifetime_and_thickness_stage_without_reload(self):
         # Simulate the dropdown-pick selecting SR-71 by pre-seeding
-        # the selectbox's session key. The top-of-sidebar stager
+        # the example picker's session key. The top-of-run stager
         # should observe the choice, find the matching JSON, and
         # write design_lifetime_hours + panel_thickness_mm directly.
         at = AppTest.from_file(_APP_PATH, default_timeout=60)
@@ -425,7 +510,7 @@ class TestBundledPresetDirectStaging(unittest.TestCase):
     def test_gate_prevents_restage_after_manual_edit(self):
         """Once ``_last_bundled_loaded`` matches the dropdown choice,
         the stager must NOT re-apply preset values — otherwise manual
-        widget edits would be clobbered on the next sidebar repaint."""
+        widget edits would be clobbered on the next rerun."""
         at = AppTest.from_file(_APP_PATH, default_timeout=60)
         at.session_state["bundled_example_select"] = "SR-71 Blackbird"
         at.session_state["_last_bundled_loaded"] = "SR-71 Blackbird"
@@ -437,7 +522,7 @@ class TestBundledPresetDirectStaging(unittest.TestCase):
             _safe_get(at.session_state, "design_lifetime_hours"),
             42.0,
             "Stager must respect _last_bundled_loaded gate so manual "
-            "edits to design_lifetime_hours survive a sidebar repaint.",
+            "edits to design_lifetime_hours survive a rerun.",
         )
 
 

@@ -197,7 +197,7 @@ def ranking_rule(vehicle_category: str, *, deprioritised: bool = False) -> str:
     return rule
 
 
-# Short on-screen headers so the table fits beside the sidebar; the
+# Short on-screen headers so the table fits the page width; the
 # full meaning is in each header's tooltip.
 _COLUMN_CONFIG = {
     "Density (kg/m³)": st.column_config.NumberColumn("ρ (kg/m³)", help="Density."),

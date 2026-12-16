@@ -11,7 +11,6 @@ from core.session import SessionSchema
 
 from ui.materials_table import failure_counts
 from ui.summary import (
-    envelope_caption,
     main_failure,
     top_candidate_sentence,
     wall_temperature_summary,
@@ -42,16 +41,6 @@ def _turbine():
         vehicle_category="turbine", system_label="Turbine blade",
         options={"hot_section_temp_K": 1400.0},
     ), compile_pdf=False)
-
-
-class TestEnvelopeCaption(unittest.TestCase):
-
-    def test_sr71_caption_lists_inputs_category_and_regime(self):
-        r = _sr71()
-        text = envelope_caption(r.physics, "aircraft")
-        for part in ("Mach 3.20", "25.0 km", "30,600 kg", "2.5 g",
-                     "5,400 s", "Aircraft / airframe", "supersonic"):
-            self.assertIn(part, text)
 
 
 class TestWallTemperatureSummary(unittest.TestCase):
