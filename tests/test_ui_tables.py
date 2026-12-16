@@ -7,9 +7,13 @@ directly against real pipeline runs.
 
 from __future__ import annotations
 
+import dataclasses
+import re
 import sys
 import unittest
 from pathlib import Path
+
+import pandas as pd
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _SCRIPTS_DIR = _PROJECT_ROOT / "scripts"
@@ -21,12 +25,16 @@ from core.api import run_session  # noqa: E402
 from core.session import json_to_session  # noqa: E402
 from run_validation import VALIDATION_CASES  # noqa: E402
 from ui.materials_table import (  # noqa: E402
+    STATUS_CSS,
+    STATUS_LABEL,
     STRENGTH_MARGIN_CAP_PCT,
     candidates_frame,
     explain,
     failure_counts,
     filtered_frame,
     ranking_rule,
+    status_css,
+    styled_candidates,
 )
 
 
@@ -131,6 +139,58 @@ class TestExplain(unittest.TestCase):
         match = _run("SR-71 Blackbird").match
         text = "\n".join(explain(match.viable[0], design_lifetime_hours=3000.0))
         self.assertIn("3,000 h", text)
+
+
+def _coloured_cells(html: str, colour: str) -> set[tuple[int, int]]:
+    """(row, column) of every table cell whose CSS rule sets this colour."""
+    style = html.split("<style", 1)[1].split("</style>", 1)[0]
+    cells = set()
+    for selectors, body in re.findall(r"([^{}]+)\{([^}]*)\}", style):
+        if colour in body:
+            cells.update(
+                (int(r), int(c)) for r, c in re.findall(r"_row(\d+)_col(\d+)", selectors))
+    return cells
+
+
+class TestStatusColour(unittest.TestCase):
+    """The Status column is coloured by verdict; nothing else is."""
+
+    def test_status_css_per_status(self):
+        self.assertIn("#17663a", status_css(STATUS_LABEL["viable"]))
+        self.assertIn("#8a5a00", status_css(STATUS_LABEL["marginal"]))
+        self.assertIn("#a3221a", status_css(STATUS_LABEL["not_viable"]))
+        self.assertEqual(status_css("x"), "")
+
+    def test_styled_candidates_colours_status_cells_only(self):
+        sr71 = _run("SR-71 Blackbird").match
+        df = candidates_frame(sr71.viable[:2])
+        html = styled_candidates(df).to_html()
+        status_col = list(df.columns).index("Status")
+        self.assertEqual(_coloured_cells(html, "#17663a"),
+                         {(0, status_col), (1, status_col)})
+        for css in STATUS_CSS.values():
+            colour = re.search(r"#[0-9a-f]{6}", css).group(0)
+            columns = {col for _, col in _coloured_cells(html, colour)}
+            self.assertLessEqual(columns, {status_col}, colour)
+
+    def test_soak_and_cost_are_nullable_integers(self):
+        # A missing soak (no transient run) or cost (0 in the database)
+        # must stay an integer column, not turn into floats like "373.0".
+        rocket = _run_preset("collegiate_sounding_rocket.json").match
+        first, second = rocket.viable[0], rocket.viable[1]
+        no_data = dataclasses.replace(
+            second, transient_peak_backface_K=None,
+            material=dataclasses.replace(second.material, cost_usd_per_kg=0.0))
+        df = candidates_frame([first, no_data], show_soak=True)
+        for col in ("Soak (K)", "Cost ($/kg)"):
+            self.assertEqual(str(df[col].dtype), "Int64", col)
+            self.assertTrue(pd.isna(df[col][1]), col)
+            self.assertEqual(df[col][0], df[col][0] // 1)
+        # and the styled table shows a dash, not "<NA>"
+        html = styled_candidates(df).to_html()
+        self.assertNotIn("NA&gt;", html)
+        self.assertNotIn("<NA>", html)
+        self.assertIn("—", html)
 
 
 if __name__ == "__main__":

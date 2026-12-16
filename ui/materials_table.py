@@ -20,6 +20,15 @@ STATUS_LABEL = {
     "not_viable": "✗ not viable",
 }
 
+# Text colour of the Status cell per verdict: green, amber, red. The ✓ ⚠ ✗
+# symbol and the word stay, so the verdict never rests on colour alone.
+STATUS_CSS = {
+    "viable": "color: #17663a; font-weight: 600",
+    "marginal": "color: #8a5a00; font-weight: 600",
+    "not_viable": "color: #a3221a; font-weight: 600",
+}
+_CSS_BY_LABEL = {STATUS_LABEL[k]: css for k, css in STATUS_CSS.items()}
+
 # core/creep.py status codes as shown in the table.
 CREEP_LABEL = {
     "pass": "pass",
@@ -91,16 +100,39 @@ def candidates_frame(
         }
         if show_soak:
             peak = c.transient_peak_backface_K
-            row["Soak (K)"] = round(peak) if peak is not None else None
+            row["Soak (K)"] = round(peak) if peak is not None else pd.NA
         if robustness_by_name is not None:
             r = robustness_by_name.get(c.material.name)
             row["Robustness"] = (
                 f"{r.robustness_label} ({r.robustness_fraction:.0%})" if r else "—"
             )
         cost = c.material.cost_usd_per_kg
-        row["Cost ($/kg)"] = round(cost) if cost else None
+        row["Cost ($/kg)"] = round(cost) if cost else pd.NA
         rows.append(row)
-    return pd.DataFrame(rows)
+    df = pd.DataFrame(rows)
+    # Nullable integers: a missing soak or cost would otherwise turn the
+    # whole column into floats (373 shown as "373.0").
+    for col in ("Soak (K)", "Cost ($/kg)"):
+        if col in df.columns:
+            df[col] = df[col].astype("Int64")
+    return df
+
+
+def status_css(label: str) -> str:
+    """CSS for one Status cell; empty for anything that is not a verdict."""
+    return _CSS_BY_LABEL.get(label, "")
+
+
+def styled_candidates(df: pd.DataFrame):
+    """The candidates table with only its Status column coloured.
+
+    Float columns get one decimal: a Styler otherwise shows its own
+    six-decimal text ("159.600000") instead of the column's format. A
+    missing value shows as a dash.
+    """
+    return (df.style
+            .map(status_css, subset=["Status"])
+            .format(precision=1, na_rep="—"))
 
 
 def heat_shield_frame(coatings: list) -> pd.DataFrame:
@@ -260,8 +292,8 @@ def show_materials(
         f"limit is inside the uncertainty band or a margin is under 20 %."
     )
     st.dataframe(
-        candidates_frame(rows, show_soak=show_soak,
-                         robustness_by_name=robustness_by_name),
+        styled_candidates(candidates_frame(rows, show_soak=show_soak,
+                                           robustness_by_name=robustness_by_name)),
         hide_index=True,
         width="stretch",
         height=min(38 + 35 * len(rows), 420),
