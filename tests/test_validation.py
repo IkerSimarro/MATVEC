@@ -33,7 +33,7 @@ _SCRIPTS_DIR = _PROJECT_ROOT / "scripts"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from run_validation import VALIDATION_CASES, evaluate_case  # noqa: E402
+from run_validation import VALIDATION_CASES, evaluate_case, render_table  # noqa: E402
 
 
 class TestHistoricalValidation(unittest.TestCase):
@@ -86,6 +86,22 @@ class TestHistoricalValidation(unittest.TestCase):
         self.assertIsNone(result.matched_material)
         self.assertEqual(result.nearest_miss, "CMSX-4")
         self.assertIn("thermal", result.nearest_miss_failed_checks)
+
+
+class TestMatchProvenance(unittest.TestCase):
+    """A match that only exists because a metal was re-checked as the
+    substructure under an ablative layer (at an assumed 400 K soak) is a
+    much weaker result than a direct pass. The report must say which."""
+
+    def test_x15_match_is_reported_as_substructure(self):
+        result = evaluate_case(VALIDATION_CASES[1])
+        self.assertEqual(result.matched_mode, "substrate")
+        self.assertIn("substructure", render_table([result]))
+
+    def test_sr71_match_is_direct(self):
+        result = evaluate_case(VALIDATION_CASES[0])
+        self.assertEqual(result.matched_mode, "direct")
+        self.assertNotIn("substructure", render_table([result]))
 
 
 class TestValidationCoverage(unittest.TestCase):
