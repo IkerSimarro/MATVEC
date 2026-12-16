@@ -8,15 +8,17 @@ from core.physics_engine import speed_of_sound_ms
 from core.session import SessionSchema, json_to_session
 
 
-# Bundled-example presets directory — the UI's "Load bundled example"
-# dropdown (inside the Session I/O expander) globs *.json files here.
-# Files are mechanically generated from core.presets.CANONICAL_PRESETS
-# via scripts/generate_example_presets.py. Adding a new bundled
-# example: edit the script, re-run, commit the resulting *.json.
+# The sidebar's "Example" picker lists every *.json file here. The files
+# are generated from core.presets.CANONICAL_PRESETS by
+# scripts/generate_example_presets.py.
 PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
 
+# Example loaded on a visitor's first page view, so the page opens on a
+# documented case instead of an empty form.
+DEFAULT_EXAMPLE = "SR-71 Blackbird"
 
-BUNDLED_PLACEHOLDER = "— Select a bundled example —"
+# Picker entry meaning "keep my own values".
+BUNDLED_PLACEHOLDER = "Custom envelope"
 
 
 # ---------------------------------------------------------------------------
@@ -144,6 +146,8 @@ def stage_bundled_preset_if_needed() -> None:
     """
     choice = st.session_state.get("bundled_example_select", BUNDLED_PLACEHOLDER)
     if choice == BUNDLED_PLACEHOLDER:
+        # Forget the last example, so picking it again reloads it.
+        st.session_state["_last_bundled_loaded"] = BUNDLED_PLACEHOLDER
         return
     if st.session_state.get("_last_bundled_loaded") == choice:
         return

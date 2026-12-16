@@ -1,22 +1,15 @@
 """
-Live wiring tests for app.py via Streamlit's AppTest harness.
+Live tests for app.py through Streamlit's AppTest harness.
 
-After the bundled-JSON-presets rebuild:
-  * The sidebar preset dropdown is gone. Bundled examples are loaded
-    via the "Load bundled example" dropdown inside the Session I/O
-    expander, sourced from presets/*.json files.
-  * EXAMPLES, _PRESET_NOTES, VEHICLE_IMG_LOCAL/URL,
-    _build_sectioned_preset_options, _is_preset_separator are all
-    deleted from app.py.
-  * The category_override selectbox is on the main canvas (Setup tab).
-  * Inputs (Mach / altitude / mass / R_n / g / hot-section) are on the
-    main canvas (Setup tab), NOT the sidebar.
+Page layout under test:
+  * Sidebar: example picker first (SR-71 Blackbird loaded on the first
+    visit), then the vehicle category and envelope inputs, then the
+    "More inputs", sensitivity and save / load expanders.
+  * Main page: header (system label + envelope caption), verdict strip,
+    materials table, then the detail tabs
+    Physics & equations | Per-zone | Trade-offs | Export.
 
-Tests below guard the live wiring of the new bundled-example dropdown,
-the staging chain that propagates loaded values, and the tabs / form
-hierarchy.
-
-Run: python -m unittest test_app_live.py -v
+Run: python -m pytest tests/test_app_live.py -q
 """
 
 import os
@@ -32,7 +25,7 @@ _APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from ui.export import show_export  # noqa: E402
-from ui.state import PRESETS_DIR  # noqa: E402
+from ui.state import BUNDLED_PLACEHOLDER, PRESETS_DIR  # noqa: E402
 from core.session import json_to_session  # noqa: E402
 
 
@@ -45,23 +38,34 @@ def _safe_get(state, key, default=None):
         return default
 
 
+def _page_text(at) -> str:
+    """All visible text of a run: titles, markdown, captions, alerts and
+    metric labels / values, sidebar included."""
+    parts = []
+    for kind in ("title", "markdown", "caption", "info", "warning", "error"):
+        parts += [el.value for el in getattr(at, kind)]
+    parts += [f"{m.label} {m.value}" for m in at.metric]
+    return "\n".join(str(p) for p in parts if p)
+
+
 def _run_default():
-    at = AppTest.from_file(_APP_PATH,default_timeout=30)
+    at = AppTest.from_file(_APP_PATH, default_timeout=30)
     at.run()
     return at
 
 
 def _run_with_category_override(category):
-    """Pin the category override (skipping the auto-inference branch)."""
-    at = AppTest.from_file(_APP_PATH,default_timeout=30)
+    """Custom envelope (no example) with the category pinned."""
+    at = AppTest.from_file(_APP_PATH, default_timeout=30)
+    at.session_state["bundled_example_select"] = BUNDLED_PLACEHOLDER
     at.session_state["category_override"] = category
     at.run()
     return at
 
 
 def _run_with_bundled_example(display_label):
-    """Drive the new 'Load bundled example' dropdown directly by label."""
-    at = AppTest.from_file(_APP_PATH,default_timeout=30)
+    """Pick an example in the sidebar picker by its label."""
+    at = AppTest.from_file(_APP_PATH, default_timeout=30)
     at.session_state["bundled_example_select"] = display_label
     at.run()
     return at
@@ -84,20 +88,24 @@ class TestSidebarSmoke(unittest.TestCase):
                 at = _run_with_category_override(cat)
                 self.assertEqual(list(at.exception), [])
 
-    def test_no_preset_dropdown_at_top_level_of_sidebar(self):
-        """The legacy 'CALIBRATION PRESETS' dropdown was removed from
-        the sidebar. The bundled-example loader now lives INSIDE the
-        Session I/O expander instead."""
+    def test_example_picker_is_first_in_sidebar_and_loads_sr71(self):
         at = _run_default()
-        sidebar_selectboxes = [
-            s for s in at.sidebar.selectbox
-            if s.key in ("preset_select", "example_select")
-        ]
-        self.assertEqual(
-            len(sidebar_selectboxes), 0,
-            "Legacy preset selectbox still present in sidebar — should "
-            "have been removed when bundled JSON files replaced it.",
-        )
+        first = at.sidebar.selectbox[0]
+        self.assertEqual(first.key, "bundled_example_select")
+        self.assertEqual(first.value, "SR-71 Blackbird")
+        self.assertEqual(_safe_get(at.session_state, "mach"), 3.2)
+
+    def test_custom_then_example_again_reloads_it(self):
+        """Picking Custom envelope and then the same example again must
+        reload the example, not keep the edited values."""
+        at = _run_default()
+        at.session_state["design_lifetime_hours"] = 42.0
+        at.sidebar.selectbox(key="bundled_example_select").select(
+            BUNDLED_PLACEHOLDER).run()
+        self.assertEqual(_safe_get(at.session_state, "design_lifetime_hours"), 42.0)
+        at.sidebar.selectbox(key="bundled_example_select").select(
+            "SR-71 Blackbird").run()
+        self.assertEqual(_safe_get(at.session_state, "design_lifetime_hours"), 3000.0)
 
 
 # ---------------------------------------------------------------------------
@@ -215,183 +223,90 @@ class TestGoverningEquations(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestMainCanvasFormHierarchy — Flight Envelope form is on the main canvas
-# inside the Setup tab; the page is split into 3 tabs.
+# TestPageLayout — inputs in the sidebar; header, verdict, table, tabs
 # ---------------------------------------------------------------------------
-class TestMainCanvasFormHierarchy(unittest.TestCase):
-    """After the tabs/multi-page rebuild, the input widgets live inside
-    the Setup tab on the main canvas, NOT in the sidebar. The page also
-    has three top-level tabs (Setup / Results / Trade-offs)."""
+class TestPageLayout(unittest.TestCase):
 
-    EXPECTED_TAB_LABELS = ["Setup", "Results", "Trade-offs"]
+    EXPECTED_TAB_LABELS = ["Physics & equations", "Per-zone", "Trade-offs", "Export"]
 
-    def test_three_top_level_tabs_present(self):
+    def test_detail_tabs_present(self):
         at = _run_default()
-        labels = [t.label for t in at.tabs]
-        for expected in self.EXPECTED_TAB_LABELS:
-            self.assertIn(
-                expected, labels,
-                f"Top-level tab {expected!r} missing. Got: {labels}",
-            )
+        self.assertEqual([t.label for t in at.tabs], self.EXPECTED_TAB_LABELS)
 
-    def test_alt_km_input_is_on_main_canvas_not_sidebar(self):
+    def test_envelope_inputs_are_in_sidebar(self):
         at = _run_default()
-        sidebar_alt_inputs = [
-            n for n in at.sidebar.number_input
-            if getattr(n, "label", "") == "CRUISE ALTITUDE (km)"
-        ]
+        sidebar_labels = [n.label for n in at.sidebar.number_input]
+        main_labels = [n.label for n in at.main.number_input]
+        for label in ("Altitude (km)", "Mach number", "Vehicle mass (kg)"):
+            self.assertIn(label, sidebar_labels)
+            self.assertNotIn(label, main_labels)
+
+    def test_category_override_widget_is_in_sidebar(self):
+        at = _run_default()
         self.assertEqual(
-            len(sidebar_alt_inputs), 0,
-            "CRUISE ALTITUDE input still in sidebar — should be on main canvas.",
-        )
-        main_alt_inputs = [
-            n for n in at.number_input
-            if getattr(n, "label", "") == "CRUISE ALTITUDE (km)"
-        ]
-        self.assertGreaterEqual(
-            len(main_alt_inputs), 1,
-            "CRUISE ALTITUDE input not found on main canvas after rebuild.",
-        )
+            [s.key for s in at.sidebar.selectbox if s.key == "category_override"],
+            ["category_override"])
 
-    def test_category_override_widget_is_on_main_canvas(self):
+    def test_header_states_envelope_and_regime(self):
         at = _run_default()
-        sidebar_cat = [s for s in at.sidebar.selectbox if s.key == "category_override"]
-        self.assertEqual(
-            len(sidebar_cat), 0,
-            "category_override selectbox should not be in the sidebar.",
-        )
-        main_cat = [s for s in at.selectbox if s.key == "category_override"]
-        self.assertGreaterEqual(
-            len(main_cat), 1,
-            "category_override selectbox not found on main canvas.",
-        )
+        self.assertEqual(at.title[0].value, "SR-71 Blackbird")
+        caption = at.main.caption[0].value
+        self.assertIn("Mach 3.20", caption)
+        self.assertIn("supersonic", caption)
 
-    def test_turbine_metric_strip_replaces_freestream_metrics(self):
-        """When the user picks the turbine category, the metric strip
-        should show the hot-section override + creep-derate + reference-
-        frame note INSTEAD of the misleading freestream metrics."""
-        at = AppTest.from_file(_APP_PATH,default_timeout=30)
-        at.session_state["category_override"] = "turbine"
-        at.run()
-        labels = [m.label for m in at.metric]
-        self.assertIn("Hot-section metal-face T", labels)
-        self.assertIn("Strength derate", labels)
-        for forbidden in ("Recovery T_wall", "Wall T (SG model)", "Dynamic pressure", "Flight regime"):
-            self.assertNotIn(
-                forbidden, labels,
-                f"freestream metric {forbidden!r} leaked into turbine strip",
-            )
+    def test_verdict_strip_metrics(self):
+        labels = [m.label for m in _run_default().metric]
+        for label in ("Nose / leading-edge temperature", "Viable materials",
+                      "Main reason for rejection"):
+            self.assertIn(label, labels)
 
-    def test_envelope_chip_renders_above_tabs(self):
-        at = _run_default()
-        regime_tokens = ("SUBSONIC", "SUPERSONIC", "HYPERSONIC", "REENTRY")
-        markdown_blobs = [m.value for m in at.markdown]
-        has_chip = any(
-            any(tok in (m or "") for tok in regime_tokens)
-            for m in markdown_blobs
-        )
-        self.assertTrue(
-            has_chip,
-            "Persistent envelope chip not found in main markdown.",
-        )
+    def test_turbine_verdict_shows_hot_section_input(self):
+        labels = [m.label for m in _run_with_category_override("turbine").metric]
+        self.assertIn("Hot-section metal temperature", labels)
+        self.assertNotIn("Nose / leading-edge temperature", labels)
 
+    def test_results_table_is_a_dataframe(self):
+        table = _run_default().dataframe[0].value
+        for column in ("Status", "Material", "Limit (K)", "Thermal margin (K)",
+                       "Strength margin (%)", "Creep"):
+            self.assertIn(column, table.columns)
 
 # ---------------------------------------------------------------------------
-# TestComponentZonesLive — the per-zone section renders inside the Results
-# tab when the matching engine produces zone results for the active
-# vehicle category. The headline materials table represents the worst
-# zone of the vehicle; the per-zone breakdown surfaces how the
-# recommendation shifts across leading edge / fuselage / internal
-# substructure.
+# TestComponentZonesLive — the Per-zone tab re-screens each vehicle zone
+# with its own local temperature and stress.
 # ---------------------------------------------------------------------------
 class TestComponentZonesLive(unittest.TestCase):
-    """Surfacing the existing core/component_zones.py module into the
-    Streamlit Results tab. The PDF report already shows this section
-    via latex_export._sec_component_zones; the UI was the missing half."""
 
-    def _run_sr71_envelope(self):
-        at = AppTest.from_file(_APP_PATH,default_timeout=30)
-        at.session_state["mach"]              = 3.2
-        at.session_state["alt_km"]            = 25.0
-        at.session_state["mass_kg"]           = 30600.0
-        at.session_state["R_n"]               = 0.15
-        at.session_state["peak_g"]            = 2.5
-        at.session_state["category_override"] = "aircraft"
-        at.run()
-        return at
-
-    def test_per_zone_section_renders_for_supersonic_envelope(self):
-        """Loading an SR-71-class envelope (aircraft category, 4 zones)
-        must surface the 'Per-Zone Material Recommendations' header in
-        the Results tab without raising."""
-        at = self._run_sr71_envelope()
-        self.assertEqual(list(at.exception), [])
-        markdown_blobs = [m.value for m in at.markdown if m.value]
-        self.assertTrue(
-            any("Per-Zone Material" in m for m in markdown_blobs),
-            "Per-zone section header did not render for SR-71 envelope. "
-            "Markdown blobs that did appear: "
-            f"{[m[:60] for m in markdown_blobs[-10:]]}",
-        )
-
-    def test_per_zone_renders_zone_titles_and_local_t_wall(self):
-        """Each zone card emits its zone name (from CATEGORY_ZONES) AND
-        a 'T_wall local' label. Aircraft category has 4 zones — at least
-        the leading-edge title + one local-T_wall label must appear."""
+    def test_per_zone_tab_shows_every_aircraft_zone(self):
         from core.component_zones import CATEGORY_ZONES
 
-        expected_zone_names = [z.name for z in CATEGORY_ZONES["aircraft"]]
-        at = self._run_sr71_envelope()
-        markdown_blobs = [m.value for m in at.markdown if m.value]
-        joined = "\n".join(markdown_blobs)
+        at = _run_with_bundled_example("SR-71 Blackbird")
+        self.assertEqual(list(at.exception), [])
+        text = _page_text(at)
+        for zone in CATEGORY_ZONES["aircraft"]:
+            self.assertIn(zone.name, text)
 
-        # All 4 aircraft-category zone titles should appear somewhere
-        # in the rendered markdown (each is the title of its own
-        # _instrument_card).
-        for name in expected_zone_names:
-            self.assertIn(
-                name, joined,
-                f"Zone {name!r} title missing from rendered markdown.",
-            )
-
-        # The local-T_wall label is shared across all zone cards.
-        self.assertIn(
-            "T_wall local", joined,
-            "Per-zone cards should label the primary value as 'T_wall local'.",
-        )
+    def test_per_zone_cards_label_local_wall_temperature(self):
+        at = _run_with_bundled_example("SR-71 Blackbird")
+        self.assertIn("T_wall local", _page_text(at))
 
 
 # ---------------------------------------------------------------------------
-# TestCategoryModeBadgeLive — the Results tab surfaces a single-line
-# disclosure of what the active category does to the matching engine.
-# Default is "general" (no category-specific exclusions); switching
-# categories must update the badge text.
+# TestCategoryModeNoteLive — the verdict strip says what the active
+# category changes in the screen.
 # ---------------------------------------------------------------------------
-class TestCategoryModeBadgeLive(unittest.TestCase):
-    """The category-mode badge is the user-facing trace of what the
-    active category does. Without it, switching categories silently
-    changes the recommendations and the user has no way to see why."""
+class TestCategoryModeNoteLive(unittest.TestCase):
 
-    def test_default_category_renders_general_mode_badge(self):
-        """First-load default is now 'general' (was '__auto__')."""
+    def test_default_render_is_sr71_in_aircraft_mode(self):
         at = _run_default()
         self.assertEqual(list(at.exception), [])
-        blobs = "\n".join(m.value for m in at.markdown if m.value)
-        self.assertIn(
-            "General mode", blobs,
-            "Default render should surface the General mode badge "
-            "(category_override now defaults to 'general').",
-        )
+        self.assertEqual(_safe_get(at.session_state, "category_override"), "aircraft")
+        self.assertIn("Aircraft mode", _page_text(at))
 
-    def test_aircraft_category_renders_aircraft_mode_badge(self):
-        at = _run_with_category_override("aircraft")
+    def test_general_category_renders_general_mode_note(self):
+        at = _run_with_category_override("general")
         self.assertEqual(list(at.exception), [])
-        blobs = "\n".join(m.value for m in at.markdown if m.value)
-        self.assertIn(
-            "Aircraft mode", blobs,
-            "Aircraft category override should surface the Aircraft "
-            "mode badge.",
-        )
+        self.assertIn("General mode", _page_text(at))
 
 
 class TestCreepBannerLive(unittest.TestCase):
@@ -402,10 +317,10 @@ class TestCreepBannerLive(unittest.TestCase):
     def _info(at) -> str:
         return "\n".join(el.value for el in at.info)
 
-    def test_default_lifetime_hides_creep_banner(self):
+    def test_default_sr71_shows_creep_banner(self):
         at = _run_default()
         self.assertEqual(list(at.exception), [])
-        self.assertNotIn("Lifecycle screening active", self._info(at))
+        self.assertIn("Lifecycle screening active", self._info(at))
 
     def test_concorde_preset_shows_creep_banner(self):
         at = _run_with_bundled_example("Concorde")
@@ -452,7 +367,7 @@ class TestBundledPresetDirectStaging(unittest.TestCase):
         # the selectbox's session key. The top-of-sidebar stager
         # should observe the choice, find the matching JSON, and
         # write design_lifetime_hours + panel_thickness_mm directly.
-        at = AppTest.from_file(_APP_PATH,default_timeout=60)
+        at = AppTest.from_file(_APP_PATH, default_timeout=60)
         at.session_state["bundled_example_select"] = "SR-71 Blackbird"
         at.run()
         self.assertEqual(
@@ -477,7 +392,7 @@ class TestBundledPresetDirectStaging(unittest.TestCase):
         """Once ``_last_bundled_loaded`` matches the dropdown choice,
         the stager must NOT re-apply preset values — otherwise manual
         widget edits would be clobbered on the next sidebar repaint."""
-        at = AppTest.from_file(_APP_PATH,default_timeout=60)
+        at = AppTest.from_file(_APP_PATH, default_timeout=60)
         at.session_state["bundled_example_select"] = "SR-71 Blackbird"
         at.session_state["_last_bundled_loaded"] = "SR-71 Blackbird"
         # Simulate the user having edited the lifetime AFTER the
