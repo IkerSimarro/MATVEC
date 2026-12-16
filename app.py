@@ -145,9 +145,8 @@ def main() -> None:
         show_equations()
         st.divider()
         show_materials(
-            result, physics=physics,
+            result,
             vehicle_category=vehicle_category,
-            cost_ceiling_usd=cost_ceiling_usd,
             sensitivity=sensitivity_result,
             design_lifetime_hours=float(session.design_lifetime_hours),
             panel_thickness_m=float(session.panel_thickness_m),

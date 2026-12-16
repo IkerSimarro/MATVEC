@@ -395,86 +395,40 @@ class TestCategoryModeBadgeLive(unittest.TestCase):
 
 
 class TestCreepBannerLive(unittest.TestCase):
-    """The lifecycle / creep banner appears on the Results tab when
-    design_lifetime_hours >= 1000 h. Default lifetime is 1.0 h
-    (preserves pre-Phase-4 behaviour) so the banner is hidden until
-    the user loads a long-lifetime preset or types a real lifetime
-    in the Advanced expander."""
+    """The lifecycle banner appears when design_lifetime_hours >= 1000 h;
+    the transient banner and Soak column when the flight is under 300 s."""
+
+    @staticmethod
+    def _info(at) -> str:
+        return "\n".join(el.value for el in at.info)
 
     def test_default_lifetime_hides_creep_banner(self):
         at = _run_default()
         self.assertEqual(list(at.exception), [])
-        blobs = "\n".join(m.value for m in at.markdown if m.value)
-        self.assertNotIn(
-            "Lifecycle screening active", blobs,
-            "Default render (lifetime=1 h) should NOT show the "
-            "creep-screening banner.",
-        )
+        self.assertNotIn("Lifecycle screening active", self._info(at))
 
     def test_concorde_preset_shows_creep_banner(self):
-        """Loading the Concorde bundled preset auto-fills lifetime
-        to 25,000 h, which crosses the 1000 h threshold and triggers
-        the banner."""
         at = _run_with_bundled_example("Concorde")
         self.assertEqual(list(at.exception), [])
-        blobs = "\n".join(m.value for m in at.markdown if m.value)
-        self.assertIn(
-            "Lifecycle screening active", blobs,
-            "Concorde preset (25,000 h lifetime) should surface the "
-            "creep-screening banner.",
-        )
-        self.assertIn(
-            "Creep@Life", blobs,
-            "The Creep@Life column header should appear in the "
-            "materials table when creep is active.",
-        )
+        self.assertIn("Lifecycle screening active", self._info(at))
+        self.assertIn("Creep", at.dataframe[0].value.columns)
 
     def test_collegiate_sounding_rocket_does_not_show_creep_banner(self):
-        """Sounding rocket has design_lifetime_hours=1.0, which is
-        below the 1000 h threshold for triggering creep screening.
-        The banner must stay hidden so the materials list reflects
-        single-flight (no creep) behaviour."""
         at = _run_with_bundled_example("Collegiate Sounding Rocket")
         self.assertEqual(list(at.exception), [])
-        blobs = "\n".join(m.value for m in at.markdown if m.value)
-        self.assertNotIn(
-            "Lifecycle screening active", blobs,
-            "1-h lifetime should NOT trigger the creep-screening "
-            "banner --- the screening is silent at single-flight "
-            "lifetimes.",
-        )
+        self.assertNotIn("Lifecycle screening active", self._info(at))
 
     def test_collegiate_sounding_rocket_shows_transient_banner(self):
-        """Sounding rocket flight_duration_s=25 triggers the 1D
-        transient heat solver. The banner must appear AND the
-        Soak@Life column header must be in the materials table."""
         at = _run_with_bundled_example("Collegiate Sounding Rocket")
         self.assertEqual(list(at.exception), [])
-        blobs = "\n".join(m.value for m in at.markdown if m.value)
-        self.assertIn(
-            "Transient screening active", blobs,
-            "Sounding rocket (25 s flight) should surface the "
-            "transient-heat banner.",
-        )
-        self.assertIn(
-            "Soak@Life", blobs,
-            "The Soak@Life column header should appear in the "
-            "materials table when the transient solver is active.",
-        )
+        self.assertIn("Transient screening active", self._info(at))
+        self.assertIn("Soak (K)", at.dataframe[0].value.columns)
 
     def test_concorde_does_not_show_transient_banner(self):
-        """Concorde is 10800 s (sustained) — transient solver does
-        not run and the banner stays hidden. Static T_wall check
-        does the screening."""
         at = _run_with_bundled_example("Concorde")
         self.assertEqual(list(at.exception), [])
-        blobs = "\n".join(m.value for m in at.markdown if m.value)
-        self.assertNotIn(
-            "Transient screening active", blobs,
-            "Concorde (10,800 s) should NOT trigger the transient "
-            "banner --- sustained-flight envelopes use the static "
-            "T_wall check.",
-        )
+        self.assertNotIn("Transient screening active", self._info(at))
+        self.assertNotIn("Soak (K)", at.dataframe[0].value.columns)
 
 
 class TestBundledPresetDirectStaging(unittest.TestCase):
