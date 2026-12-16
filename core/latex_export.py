@@ -29,7 +29,7 @@ from .surrogate import find_nearest_candidates, get_model_version
 
 
 # ---------------------------------------------------------------------------
-# Category labels (duplicated from app.py to avoid circular import)
+# Category labels (the report keeps its own copy so core/ never imports ui/)
 # ---------------------------------------------------------------------------
 
 _CATEGORY_LABELS = {
@@ -1202,7 +1202,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
 
     # Lazy import: keeps matplotlib (transitively pulled by core.sensitivity)
     # off the import path for PDFs that don't include this section.
-    from core.sensitivity import _INPUT_DISPLAY_NAMES
+    from core.sensitivity import INPUT_DISPLAY_NAMES
 
     spec = sensitivity.spec
     lines = [
@@ -1270,7 +1270,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
         label = _tex_escape(r.robustness_label)
         cell  = f"{r.n_scenarios_viable} / {r.n_scenarios_total}"
         crit  = _tex_escape(
-            _INPUT_DISPLAY_NAMES.get(r.critical_input, r.critical_input)
+            INPUT_DISPLAY_NAMES.get(r.critical_input, r.critical_input)
         )
         lines.append(f"{name} & {label} & {cell} & {crit} \\\\")
     lines.append(r"\bottomrule")
@@ -1296,7 +1296,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
         for m in knife_edges:
             n_drops   = m.n_scenarios_total - m.n_scenarios_viable
             crit      = _tex_escape(
-                _INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input)
+                INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input)
             )
             pct       = delta_pct_for.get(m.critical_input, 0.10) * 100
             name_esc  = _tex_escape(m.material_name)
@@ -1309,7 +1309,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
             )
         for m in borderlines:
             crit      = _tex_escape(
-                _INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input)
+                INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input)
             )
             name_esc  = _tex_escape(m.material_name)
             frac_pct  = m.robustness_fraction * 100
@@ -1766,8 +1766,8 @@ def _sec_creep_evaluation(
 
     Returns an empty string when ``design_lifetime_hours`` is below
     the 1000-hour threshold — the creep stage is essentially a no-op
-    there and the section would clutter the report. Mirrors the UI
-    banner in ``app.py`` which uses the same threshold.
+    there and the section would clutter the report. The UI banner in
+    ``ui/materials_table.py`` uses the same threshold.
     """
     if design_lifetime_hours < 1000.0:
         return ""
@@ -2304,8 +2304,7 @@ def generate_tex_source(
     keeps the headless CLI and regression-snapshot tests backwards-
     compatible, since neither asks for sensitivity data.
     """
-    now = datetime.datetime.utcnow()
-    ts  = now.isoformat(timespec="seconds") + "Z"
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     label_esc = _tex_escape(system_label)
 

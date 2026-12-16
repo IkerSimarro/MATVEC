@@ -9,7 +9,7 @@ Hard constraint: this module does NOT import ``streamlit``. That rule
 is what keeps the headless CLI runnable in environments without a
 Streamlit install (Docker, CI, academic venvs). If you find yourself
 reaching for ``st.warning`` or ``st.spinner`` here — push that concern
-back into ``app.py``.
+into ``ui/``.
 """
 
 from dataclasses import dataclass
@@ -67,11 +67,9 @@ def apply_turbine_override(
     LaTeX exporter knows to swap the Sutton-Graves / recovery
     derivation block for a short override-framing paragraph in §4.
 
-    Moved here from ``app.py`` so the CLI pipeline can apply the same
-    turbine branch without importing Streamlit. The original
-    in-place mutation of ``physics.thermal`` is preserved — historical
-    callers (tests, app.py's main loop) rely on it — and the returned
-    PhysicsResult is the same object passed in.
+    Lives here (not in ui/) so the CLI applies the same turbine branch
+    without importing Streamlit. It mutates ``physics.thermal`` in
+    place and returns the same PhysicsResult object it was given.
     """
     from .physics_engine import _compute_structural
 
@@ -103,9 +101,8 @@ def _empty_pareto() -> ParetoResult:
 
     ParetoResult's ``default_factory`` fields take care of the numpy
     arrays; we only need to supply the required list positionals.
-    This mirrors the "skip Pareto quietly" branch in the historical
-    ``_show_pareto`` in app.py, but as a real dataclass so downstream
-    code (LaTeX exporter, tests) can read the same shape unconditionally.
+    Returning a real (empty) dataclass lets downstream code (LaTeX
+    exporter, UI, tests) read the same shape unconditionally.
     """
     return ParetoResult(
         pareto_front=[],

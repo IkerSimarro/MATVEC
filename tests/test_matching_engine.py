@@ -80,7 +80,7 @@ class TestRegimeFilter(unittest.TestCase):
 
     def test_evaluated_materials_all_have_regime(self):
         r = match_materials(_run(9.6, 33.5, 1400.0, 0.05, g_load=5.0))
-        # Primary structural lists never contain TPS after Bug 2 fix; this loop
+        # Primary structural lists never contain TPS (they go to tps_coatings); this loop
         # only sees metals/composites whose regime list must include "hypersonic".
         for candidate in _all_evaluated(r):
             self.assertIn("hypersonic", candidate.material.applicable_regimes,
@@ -548,7 +548,7 @@ class TestReferenceVehicles(unittest.TestCase):
 
     def test_x15_aircraft_tps_structural_bypassed(self):
         """TPS materials must bypass the structural check regardless of category.
-        After Bug 2 fix, TPS lives in r.tps_coatings, not the primary lists."""
+        TPS lives in r.tps_coatings, not the primary lists."""
         r = match_materials(
             _run(6.7, 30.0, 15195.0, 0.30, g_load=5.0),
             vehicle_category="aircraft",
@@ -702,7 +702,7 @@ class TestReferenceVehicles(unittest.TestCase):
             "SR-71 should have no substrate-mode candidates",
         )
 
-    # ── Bug 2: TPS coating partition ───────────────────────────────────────
+    # ── TPS coating partition ───────────────────────────────────────
 
     def test_tps_not_in_viable_list(self):
         """No vehicle / regime should ever place TPS in r.viable / .marginal / .not_viable."""
@@ -718,7 +718,7 @@ class TestReferenceVehicles(unittest.TestCase):
                 self.assertNotEqual(
                     c.material.category, "tps",
                     f"[{cat} M={mach}] TPS material {c.material.name} leaked into "
-                    f"primary structural ranking — Bug 2 partition failed",
+                    f"primary structural ranking — TPS partition failed",
                 )
 
     def test_tps_coatings_populated_when_hot(self):
@@ -757,9 +757,9 @@ class TestReferenceVehicles(unittest.TestCase):
         self.assertEqual(len(r.tps_coatings), 0)
 
     def test_mach4_missile_thermal_relief_effective(self):
-        """Bug 1 sanity: Mach-4 missile thermal stress must be realistic after the
-        thermal relief factor fix. Pre-fix: sigma_thermal_ref = 1414 MPa (crushed
-        everything). Post-fix: relieved by 0.4 factor → ~566 MPa reference.
+        """Mach-4 missile thermal stress must be realistic with the thermal
+        relief factor. Without it sigma_thermal_ref = 1414 MPa (crushed
+        everything); relieved by the 0.4 factor → ~566 MPa reference.
 
         Ti-6Al-2Sn-4Zr-2Mo should have a per-material sigma_req < 300 MPa (not the
         old 600+ MPa that made every metal impossible). The scenario itself is still
@@ -934,7 +934,7 @@ class TestVehicleCategory(unittest.TestCase):
 
     def test_reentry_includes_tps(self):
         """Capsule at M=20, 70km classifies as HYPERSONIC; Reentry category must surface TPS
-        in the dedicated tps_coatings list (after Bug 2 partition, not in primary lists)."""
+        in the dedicated tps_coatings list, not in the primary lists."""
         r = match_materials(_run(20.0, 70.0, 500.0, 1.50, g_load=8.0), vehicle_category="reentry")
         coating_names = {c.material.name for c in r.tps_coatings}
         self.assertIn("PICA", coating_names, "Reentry category must include PICA in tps_coatings")
@@ -952,7 +952,7 @@ class TestVehicleCategory(unittest.TestCase):
 
     def test_reentry_tps_bypass_structural(self):
         """TPS materials in reentry category should not fail due to low tensile strength.
-        After Bug 2 fix, TPS lives in r.tps_coatings, not the primary lists."""
+        TPS lives in r.tps_coatings, not the primary lists."""
         r = match_materials(_run(20.0, 70.0, 500.0, 1.50, g_load=8.0), vehicle_category="reentry")
         pica_candidates = [c for c in r.tps_coatings if c.material.name == "PICA"]
         self.assertEqual(len(pica_candidates), 1,

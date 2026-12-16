@@ -69,7 +69,7 @@ _LARGE_SCORE = 1e6
 
 # Physics-driven thresholds (these replace category-only gating)
 TPS_UNLOCK_TEMP_K             = 1200.0   # T_wall above which TPS materials unlock for ANY category
-                                          # (public constant — also imported by app.py and latex_export.py
+                                          # (public constant — also imported by latex_export.py
                                           # so the threshold is defined exactly once)
 _ABLATIVE_SUBSTRATE_T_FLOOR_K = 400.0    # Backside soak temperature floor for substrate-mode evaluation
 _ABLATIVE_DENSITY_CEILING_K   = 8500.0   # Density ceiling raised to this when ablative-unlock is active
@@ -142,8 +142,8 @@ class MaterialCandidate:
 class MatchResult:
     physics: PhysicsResult
     vehicle_category: str              # category key passed to match_materials
-    viable: list                       # MaterialCandidate — both pass, score desc
-    marginal: list                     # MaterialCandidate — no fail, ≥1 marginal, score desc
+    viable: list                       # MaterialCandidate — no fail, no marginal; ranked (see match_materials)
+    marginal: list                     # MaterialCandidate — no fail, ≥1 marginal; ranked like viable
     not_viable: list                   # MaterialCandidate — ≥1 fail, score desc (nearest-miss first)
     regime_rejected: list              # MaterialEntry — not rated for this regime
     no_material_viable: bool           # True when viable is empty

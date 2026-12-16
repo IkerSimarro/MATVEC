@@ -1,8 +1,7 @@
 """Generate the bundled example presets/*.json files.
 
-Walks a curated subset of ``CANONICAL_PRESETS`` (the 9 audience-
-friendly envelopes + 1 aerospace reference anchor), embeds a per-
-preset description on the new ``SessionSchema.notes`` field, and
+Walks the curated subset of ``CANONICAL_PRESETS`` listed in
+``BUNDLED_PRESETS`` below, embeds a per-preset description on the new ``SessionSchema.notes`` field, and
 writes one JSON file per entry to ``presets/``.
 
 Idempotent: re-running overwrites existing files with byte-identical

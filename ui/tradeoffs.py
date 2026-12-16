@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from core.sensitivity import SensitivityResult, _INPUT_DISPLAY_NAMES
+from core.sensitivity import SensitivityResult, INPUT_DISPLAY_NAMES
 
 from ui.charts import tornado_chart
 from ui.formatting import category_label
@@ -113,7 +113,7 @@ _RISK = {"knife-edge": "✗ Knife-edge", "borderline": "⚠ Borderline", "robust
 
 def zero_inputs_note(tornado_data: dict, *, peak_mach: float) -> str | None:
     """Explain inputs whose sweep did not move the margin at all."""
-    zero = [_INPUT_DISPLAY_NAMES.get(k, k) for k, v in tornado_data.items() if v < 1e-4]
+    zero = [INPUT_DISPLAY_NAMES.get(k, k) for k, v in tornado_data.items() if v < 1e-4]
     if not zero:
         return None
     note = (f"{', '.join(zero)}: no effect over the swept range. Mass and load "
@@ -164,7 +164,7 @@ def show_sensitivity(sensitivity: SensitivityResult | None) -> None:
                 "Material": m.material_name,
                 "Robustness": _RISK.get(m.robustness_label, m.robustness_label),
                 "Viable in": f"{m.n_scenarios_viable} / {m.n_scenarios_total} runs",
-                "Most sensitive to": _INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input),
+                "Most sensitive to": INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input),
             }
             for m in rows
         ]),

@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from core.physics_engine import envelope_summary
-from core.sensitivity import _INPUT_DISPLAY_NAMES
+from core.sensitivity import INPUT_DISPLAY_NAMES
 
 from ui.formatting import category_label
 from ui.materials_table import STATUS_LABEL, STRENGTH_MARGIN_CAP_PCT, failed_checks
@@ -203,7 +203,7 @@ def tornado_chart(tornado_data: dict) -> alt.Chart:
     """Largest change in the top material's margin when each input is
     swept over its range, in percentage points, largest first."""
     df = pd.DataFrame([
-        {"Input": _INPUT_DISPLAY_NAMES.get(k, k), "Margin change (pp)": v * 100}
+        {"Input": INPUT_DISPLAY_NAMES.get(k, k), "Margin change (pp)": v * 100}
         for k, v in tornado_data.items()
     ]).sort_values("Margin change (pp)", ascending=False, ignore_index=True)
     y = alt.Y("Input:N", sort=None, title=None)

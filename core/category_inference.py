@@ -50,9 +50,8 @@ def infer_category(mach: float, alt_km: float, mass_kg: float) -> str:
     alloys up to 8500 kg/m³ allowed).
 
     The Mach 2 / mass<3000 fork covers supersonic missiles that aren't
-    fully hypersonic — per CATEGORY_DESCRIPTIONS in app.py the
-    hypersonic_missile category covers "high-speed (M > 2) expendable
-    missile body structure".
+    fully hypersonic: the hypersonic_missile category covers high-speed
+    (M > 2) expendable missile body structure.
 
     The Mach 0.4 / mass>=1000 fork covers everything from subsonic
     transports to Concorde-class supersonic cruise. The mass floor

@@ -254,7 +254,7 @@ class TestStreamlitFreeCLI(unittest.TestCase):
         reimport of every headless module, confirm no ImportError.
 
         This catches *transitive* streamlit imports — e.g. if someone
-        made core/api.py import app.py, the static scan above would
+        made core/api.py import a ui/ module, the static scan above would
         still pass but this test would fail."""
         # Identify the modules we care about. They may already be
         # imported (from this test file's imports), so we force-evict
@@ -306,12 +306,11 @@ class TestStreamlitFreeCLI(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# apply_turbine_override unit semantics (moved from app.py)
+# apply_turbine_override unit semantics
 # ---------------------------------------------------------------------------
 
 class TestTurbineOverride(unittest.TestCase):
-    """``apply_turbine_override`` moved from app.py to core.api in the
-    CLI refactor. A direct unit test here pins the observable contract
+    """``apply_turbine_override`` lives in core.api. A direct unit test here pins the observable contract
     so a future reorganization of physics_engine doesn't silently
     change what ``run_session`` does for the turbine branch."""
 

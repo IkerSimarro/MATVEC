@@ -348,9 +348,7 @@ class TestPresetParity(unittest.TestCase):
     json_to_session, and (b) have a matching (vehicle_category, mach)
     entry in core.presets.CANONICAL_PRESETS.
 
-    Repointed from the deleted app.EXAMPLES dict to the bundled JSON
-    folder when the in-sidebar preset dropdown was removed. Catches
-    the case where someone hand-edits a bundled JSON file or forgets
+    Catches the case where someone hand-edits a bundled JSON file or forgets
     to re-run scripts/generate_example_presets.py after editing
     CANONICAL_PRESETS in core/presets.py.
     """

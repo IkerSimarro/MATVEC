@@ -100,9 +100,6 @@ def session_to_pending_state(session: SessionSchema) -> dict:
         # Streamlit forbids writing after the widget renders). Setting it pins the override to the loaded
         # session's category, which suppresses the auto-inference.
         "_pending_category_override": str(session.vehicle_category),
-        # Loading a JSON replaces the active preset; clear the preset
-        # selector so the sectioned dropdown re-initialises to placeholder.
-        "_last_example": None,
     }
     # Velocity — respect the active input mode if one has been chosen.
     if st.session_state.get("vel_mode", "Mach") == "Mach":

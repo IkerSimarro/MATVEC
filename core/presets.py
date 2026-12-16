@@ -1,29 +1,20 @@
 """
 MATVEC — Canonical preset SessionSchemas for CLI / CI consumption.
 
-These entries mirror ``app.py`` 's ``EXAMPLES`` dict but expressed as
-full SessionSchema records — the form the headless CLI and regression
-harness consume.
+Every named flight envelope as a full SessionSchema. The CLI
+(``matvec validate``), the tests and the sensitivity sweep read them
+from here without importing Streamlit.
 
-Why two copies?
-  * ``app.py`` 's EXAMPLES is wired into the Streamlit preset-loader
-    staging mechanism (``_pending_vehicle_category``, widget keys)
-    using its historical short-form field names. Refactoring it to
-    use SessionSchema directly would touch every widget bind.
-  * The canonical form here lets the CLI, tests, and future
-    Metric-Standard split import preset envelopes WITHOUT importing
-    Streamlit.
-
-If you add a preset, add it **both** places. The test
-``test_presets.py::test_preset_parity`` enforces that the two sets
-stay aligned — if they drift, CI tells you exactly which key is
-missing and from where.
+The web UI's "Example" picker does not read this dict directly: it
+lists the JSON files in ``presets/``, which
+``scripts/generate_example_presets.py`` writes from a subset of these
+entries. ``tests/test_session.py::TestPresetParity`` fails if a bundled
+JSON file has no matching entry here.
 """
 
 from core.session import SessionSchema
 
 
-# Insertion order matches app.py's EXAMPLES (after the placeholder).
 # Key = short human name; system_label = canonical title used in the
 # PDF header and the slugified filename.
 CANONICAL_PRESETS: dict[str, SessionSchema] = {
@@ -87,8 +78,8 @@ CANONICAL_PRESETS: dict[str, SessionSchema] = {
         # R_n_m=0.005 (5 mm): real HPT-blade leading-edge radius per
         # Cohen/Rogers/Saravanamuttoo "Gas Turbine Theory" 6e, Ch. 7.
         # Previously 0.05 m (50 mm), wrong for a single blade. mass and
-        # char_len remain test-pinned scaled placeholders — see the
-        # _PRESET_NOTES entry in app.py for the honest framing.
+        # char_len remain test-pinned scaled placeholders, not real
+        # blade values.
         mach=0.5, alt_km=0.0, mass_kg=50.0, R_n_m=0.005,
         g_load=1.0, char_len_m=0.1,
         # Single mission cycle ~2 h. Overhaul interval 25,000 h is
@@ -122,15 +113,11 @@ CANONICAL_PRESETS: dict[str, SessionSchema] = {
         vehicle_category="hypersonic_aircraft",
         system_label="Generic Hypersonic Aircraft",
     ),
-    # ── New audience-appropriate presets (mirrored from app.EXAMPLES) ──
-    # The UI dropdown shows these to startup / hobbyist / commercial
-    # users. They live here too so:
-    #   1. The CLI `validate` command sweeps over them.
-    #   2. test_session.py:TestPresetParity stays green (UI ⊂ canonical).
-    #   3. matvec sweep / sensitivity can reference them by name.
-    #
-    # The historical 8 entries above remain untouched so test_api.py and
-    # test_sensitivity.py keep finding SR-71 / X-15 / Turbine HPT.
+    # ── Further envelopes, from consumer drones to Concorde ──
+    # The CLI
+    # `validate` command sweeps over them, and `matvec sweep` /
+    # sensitivity can reference them by name. The entries above are
+    # used by name in test_api.py and test_sensitivity.py.
     "Consumer Quadcopter": SessionSchema(
         mach=0.06, alt_km=0.1, mass_kg=1.0, R_n_m=0.05,
         g_load=5.0, char_len_m=0.30,

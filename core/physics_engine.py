@@ -470,9 +470,9 @@ def envelope_summary(
     ``run_analysis`` uses. Numbers are
     guaranteed consistent with the full pipeline.
 
-    Used by the Streamlit form's right-hand "Computed" panel to give
-    the engineer a real-time read on the envelope without paying for
-    the full thermal+structural+EM pipeline on every keystroke.
+    Used by the web UI's wall-temperature-vs-Mach chart
+    (ui/charts.py), which calls it at every Mach step without running
+    the full thermal+structural+EM pipeline.
 
     Parameters
     ----------

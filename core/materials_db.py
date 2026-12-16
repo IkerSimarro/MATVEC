@@ -3730,14 +3730,6 @@ def _apply_cp_data() -> None:
 _apply_cp_data()
 
 
-def get_availability_score(material_name: str) -> float:
-    """Return the availability score for a material by name.
-
-    Returns the override value if one exists, otherwise 1.0 (commercially available).
-    """
-    return _AVAILABILITY_OVERRIDES.get(material_name, 1.0)
-
-
 # ===========================================================================
 # Public helper functions
 # ===========================================================================
