@@ -1,4 +1,4 @@
-"""Page header and verdict strip: the answer in one screen.
+"""The answer: page header, verdict strip and margin map.
 
 The text helpers are pure functions of the engine results, so they are
 tested without Streamlit (tests/test_ui_summary.py).
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from ui.charts import margin_map
 from ui.materials_table import failure_counts, ranking_rule
 from ui.setup_form import CATEGORY_NOTES, VEHICLE_CATEGORIES
 
@@ -103,3 +104,22 @@ def render_verdict(physics, result, vehicle_category: str) -> None:
             "structure behind it."
         )
     st.caption(CATEGORY_NOTES.get(vehicle_category, ""))
+
+
+def show_margin_map(physics, result) -> None:
+    """Every screened material on thermal margin against strength margin."""
+    screened = result.viable + result.marginal + result.not_viable
+    if not screened:
+        return
+    th = physics.thermal
+    st.subheader("Margin map")
+    st.caption(
+        "One mark per screened material; hover for names. Up and to the "
+        "right of both dashed lines passes the thermal and strength checks. "
+        "Red marks in that region were rejected by the creep check or the "
+        "category's density limit (the tooltip says which). Structure under "
+        "a heat shield and short-flight panels are checked at their own "
+        "temperature with no band, so for them the thermal line is at 0 K."
+    )
+    st.altair_chart(margin_map(screened, band_K=th.T_wall_max_K - th.T_wall_K),
+                    width="stretch")

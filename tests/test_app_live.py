@@ -271,6 +271,17 @@ class TestPageLayout(unittest.TestCase):
                        "Strength margin (%)", "Creep"):
             self.assertIn(column, table.columns)
 
+    def test_charts_render(self):
+        """Margin map on the main page, wall temperature against Mach in
+        the Physics tab, nothing for the tornado until a sweep is run."""
+        at = _run_default()
+        self.assertEqual(len(at.get("vega_lite_chart")), 2)
+        self.assertIn("Margin map", [h.value for h in at.subheader])
+
+    def test_turbine_has_no_wall_temperature_chart(self):
+        at = _run_with_category_override("turbine")
+        self.assertEqual(len(at.get("vega_lite_chart")), 1)
+
     def test_tradeoffs_tab_has_property_cross_check(self):
         at = _run_default()
         labels = [e.label for e in at.expander]

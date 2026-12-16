@@ -17,7 +17,7 @@ from ui.physics_panel import show_equations, show_physics
 from ui.sidebar import render_sidebar
 from ui.state import build_session_from_widgets
 from ui.styles import CSS
-from ui.summary import render_header, render_verdict
+from ui.summary import render_header, render_verdict, show_margin_map
 from ui.tradeoffs import show_pareto, show_sensitivity, show_surrogate
 from ui.zones import show_component_zones
 
@@ -84,6 +84,7 @@ def main() -> None:
         design_lifetime_hours=float(session.design_lifetime_hours),
         panel_thickness_m=float(session.panel_thickness_m),
     )
+    show_margin_map(physics, result)
 
     tab_physics, tab_zones, tab_tradeoffs, tab_export = st.tabs(
         ["Physics & equations", "Per-zone", "Trade-offs", "Export"])

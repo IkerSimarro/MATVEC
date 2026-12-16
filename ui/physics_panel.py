@@ -5,6 +5,8 @@ import streamlit as st
 
 from core.physics_engine import STRUCTURAL_SAFETY_FACTOR
 
+from ui.charts import wall_temperature_chart
+
 _WINGED = ("aircraft", "hypersonic_aircraft", "hypersonic_missile")
 
 
@@ -31,6 +33,15 @@ def show_physics(physics, vehicle_category: str = "general") -> None:
         c4.metric("Same Mach at sea level", f"{th.T_wall_sealevel_K:.0f} K")
     else:
         c4.metric("Stagnation heat flux", f"{th.q_conv_Wm2 / 1e6:.3f} MW/m²")
+    chart = wall_temperature_chart(physics)
+    if chart is not None:
+        st.altair_chart(chart, width="stretch")
+        st.caption(
+            f"Nominal temperature against Mach at {physics.cruise_altitude_km:.1f} km "
+            f"and {physics.nose_radius_m:.3f} m nose radius. The step at Mach 5 is "
+            f"where the code changes model, not a physical effect: it shows how "
+            f"far the two models disagree there."
+        )
     if vehicle_category in _WINGED:
         st.caption("This is the nose / leading-edge value. Skin away from the "
                    "nose runs cooler (see the Per-zone tab), so the main table "
