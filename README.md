@@ -56,7 +56,7 @@ an assumed 400 K.
 | Required stress | $`\sigma_{req} = 1.5\left(\frac{m\,g\,n}{\pi (L/2)^2} + q_\infty\right) + 0.4\,E\,\alpha\,\Delta T`$ | Load spread over a disc whose diameter is the vehicle length $`L`$; $`\Delta T = T_w - T_\infty`$; $`E`$, $`\alpha`$ per material; 0.4 is an assumed relief factor for constrained thermal expansion | 1.5 = ultimate factor of safety, 14 CFR / CS 25.303 |
 | Strength at temperature | Tabulated strength vs. temperature per material, interpolated | One curve per material, no A/B-basis distinction | MMPDS-17, *ASM Handbook*, manufacturer data sheets |
 | Creep | $`\mathrm{LMP} = T\,(C + \log_{10} t)`$ → rupture stress from each material's LMP curve | Constant temperature $`T_w`$ for the whole design lifetime | Larson & Miller (1952), *Trans. ASME* 74 |
-| Transient soak (flights < 300 s) | 1D heat equation through the panel, explicit or Crank–Nicolson | Insulated back face (worst case) | Patankar (1980); Crank & Nicolson (1947) |
+| Transient soak (flights < 300 s) | 1D heat equation through the panel, explicit (forward Euler) or implicit (backward Euler) | Insulated back face (worst case) | Patankar (1980) |
 
 ---
 
