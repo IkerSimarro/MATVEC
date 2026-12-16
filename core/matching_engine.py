@@ -165,9 +165,6 @@ def _thermal_status(
     material: MaterialEntry,
     T_wall_K: float,
     T_wall_max_K: float,
-    T_wall_SG_uncapped_K: float,
-    vehicle_category: str,
-    uses_recovery_model: bool = False,
 ) -> tuple:
     """
     Returns (status, ceiling_K, margin_K, notes).
@@ -178,9 +175,8 @@ def _thermal_status(
     a coated service temperature that exceeds the bare oxidation limit. When
     present, the coated value wins — otherwise the bare value is the ceiling.
 
-    For the "aircraft" category, when the recovery cap is active the uncapped
-    Sutton-Graves worst-case is not physically meaningful — the recovery
-    temperature IS the upper bound.  Use T_wall_K as the effective worst-case.
+    Status: "pass" if the ceiling clears the upper band T_wall_max_K,
+    "marginal" if it clears only the nominal T_wall_K, otherwise "fail".
     """
     bare_ceiling   = min(material.service_temp_air_K, material.oxidation_max_temp_K)
     coated_ceiling = getattr(material, "coated_max_temp_K", 0.0) or 0.0
@@ -189,22 +185,13 @@ def _thermal_status(
     margin         = ceiling - T_wall_K
     notes: list    = []
 
-    cap_active = (
-        not uses_recovery_model
-        and T_wall_K < T_wall_SG_uncapped_K - 0.5
-    )
-    if vehicle_category == "aircraft" and cap_active:
-        effective_T_wall_max = T_wall_K   # recovery temperature IS the hard upper bound
-    else:
-        effective_T_wall_max = T_wall_max_K
-
-    if ceiling >= effective_T_wall_max:
+    if ceiling >= T_wall_max_K:
         status = "pass"
     elif ceiling >= T_wall_K:
         status = "marginal"
         notes.append(
             f"Thermal ceiling {ceiling:.0f} K clears nominal T_wall ({T_wall_K:.0f} K) "
-            f"but not worst-case ({effective_T_wall_max:.0f} K)"
+            f"but not worst-case ({T_wall_max_K:.0f} K)"
         )
     else:
         status = "fail"
@@ -347,16 +334,12 @@ def _evaluate_material(
     if evaluation_mode == "substrate":
         T_eval     = max(T_ambient, _ABLATIVE_SUBSTRATE_T_FLOOR_K)
         T_eval_max = T_eval                      # no uncertainty band on soak temperature
-        T_eval_SG  = T_eval                      # disables cap_active branch
-        uses_recov = True                        # treat as recovery-style (capless) for thermal logic
     else:
         T_eval     = physics.thermal.T_wall_K
         T_eval_max = physics.thermal.T_wall_max_K
-        T_eval_SG  = physics.thermal.T_wall_SG_uncapped_K
-        uses_recov = physics.thermal.uses_recovery_model
 
     t_status, ceiling, t_margin, t_notes = _thermal_status(
-        material, T_eval, T_eval_max, T_eval_SG, vehicle_category, uses_recov,
+        material, T_eval, T_eval_max,
     )
 
     # TPS materials are never load-bearing structural members — bypass the
@@ -439,11 +422,8 @@ def _evaluate_material(
                 # structural at this lower temperature.
                 T_eval = _backface
                 T_eval_max = T_eval
-                T_eval_SG = T_eval
-                uses_recov = True
                 t_status, ceiling, t_margin, t_notes = _thermal_status(
-                    material, T_eval, T_eval_max, T_eval_SG,
-                    vehicle_category, uses_recov,
+                    material, T_eval, T_eval_max,
                 )
             elif _backface is not None and not _physically_sensible:
                 # Solver produced an unphysical value; flag and skip.
