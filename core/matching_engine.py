@@ -91,6 +91,8 @@ class MaterialCandidate:
     score: float                       # thermal_margin_fraction (primary ranking key)
     notes: list                        # per-material warnings/observations
     evaluation_mode: str = "direct"    # "direct" (T_wall) or "substrate" (T_soak under ablative coating)
+    deprioritised: bool = False        # True when a ranking penalty applies (CMCs below Mach 5);
+                                       # such candidates are listed after all others in their list
     # ---- Creep / lifecycle fields (Phase 3 of the lifecycle rollout) ----
     # Populated by ``_evaluate_creep_for_candidate`` when ``match_materials``
     # is called with ``design_lifetime_hours``. At the default 1.0 h
@@ -504,6 +506,7 @@ def _evaluate_material(
 
     all_notes = t_notes + s_notes
 
+    deprioritised = False
     # CMC supersonic deprioritization (physics-driven, not category-driven).
     # Below Mach 5, CMCs (C/SiC, SiC/SiC, Oxide/Oxide) are penalized to prevent
     # them from out-ranking titanium/steel for primary structure on supersonic
@@ -516,6 +519,7 @@ def _evaluate_material(
         and vehicle_category != "turbine"
     ):
         candidate_score -= _CMC_SUPERSONIC_PENALTY
+        deprioritised = True
         all_notes.insert(
             0,
             f"CMC deprioritized for Mach {physics.peak_mach:.1f} regime: "
@@ -547,6 +551,7 @@ def _evaluate_material(
         score=candidate_score,
         notes=all_notes,
         evaluation_mode=evaluation_mode,
+        deprioritised=deprioritised,
         creep_status=creep_status,
         creep_rupture_stress_MPa=creep_rupture,
         creep_margin_fraction=creep_margin,
@@ -824,29 +829,24 @@ def match_materials(
         ),
     )
 
-    # Partition by overall_status
-    # mass-dominated categories (aircraft, hypersonic_aircraft, hypersonic_missile):
-    #   viable/marginal sorted by density ascending (lightest adequate material first)
-    # all others: viable/marginal ascending by score (minimum adequate first)
-    # not_viable: descending by score (nearest miss first)
+    # Partition by overall_status. Within viable and marginal, deprioritised
+    # candidates always come last; the rest are ordered by:
+    #   mass-dominated categories (aircraft, hypersonic_aircraft, hypersonic_missile):
+    #     density ascending (lightest adequate material first)
+    #   all others: score ascending (least over-designed adequate material first)
+    # not_viable: score descending (nearest miss first)
     if vehicle_category in ("aircraft", "hypersonic_aircraft", "hypersonic_missile"):
-        viable = sorted(
-            [c for c in evaluated if c.overall_status == "viable"],
-            key=lambda c: c.material.density_kgm3,
-        )
-        marginal = sorted(
-            [c for c in evaluated if c.overall_status == "marginal"],
-            key=lambda c: c.material.density_kgm3,
-        )
+        def rank_key(c):
+            return (c.deprioritised, c.material.density_kgm3)
     else:
-        viable = sorted(
-            [c for c in evaluated if c.overall_status == "viable"],
-            key=lambda c: c.score,
-        )
-        marginal = sorted(
-            [c for c in evaluated if c.overall_status == "marginal"],
-            key=lambda c: c.score,
-        )
+        def rank_key(c):
+            return (c.deprioritised, c.score)
+    viable = sorted(
+        [c for c in evaluated if c.overall_status == "viable"], key=rank_key,
+    )
+    marginal = sorted(
+        [c for c in evaluated if c.overall_status == "marginal"], key=rank_key,
+    )
     not_viable = sorted(
         [c for c in evaluated if c.overall_status == "not_viable"] + density_not_viable,
         key=lambda c: c.score, reverse=True,

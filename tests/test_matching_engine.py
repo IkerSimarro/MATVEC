@@ -280,14 +280,16 @@ class TestMarginalZone(unittest.TestCase):
 # ---------------------------------------------------------------------------
 class TestRanking(unittest.TestCase):
     """
-    viable/marginal: sorted ascending (smallest positive min-margin = minimum adequate first).
+    viable/marginal: deprioritised candidates last; otherwise sorted ascending
+    (smallest positive min-margin = minimum adequate first).
     not_viable: sorted descending (least-negative min-margin = nearest miss first).
     """
 
     def _assert_sorted_asc(self, candidates, label):
         for i in range(len(candidates) - 1):
             self.assertLessEqual(
-                candidates[i].score, candidates[i + 1].score,
+                (candidates[i].deprioritised, candidates[i].score),
+                (candidates[i + 1].deprioritised, candidates[i + 1].score),
                 msg=f"{label}: score not ascending at index {i} "
                     f"({candidates[i].material.name}={candidates[i].score:.4f} > "
                     f"{candidates[i+1].material.name}={candidates[i+1].score:.4f})"
@@ -617,6 +619,27 @@ class TestReferenceVehicles(unittest.TestCase):
                 any("deprioritized" in n.lower() for n in c.notes),
                 f"{c.material.name} should have CMC deprioritization note",
             )
+
+    def test_penalised_cmcs_listed_after_other_marginal_materials(self):
+        """SR-71 point: Ti-6Al-4V is marginal (thermal); the CMCs are
+        marginal only because of the below-Mach-5 penalty. The penalty's
+        purpose is to rank CMCs below metals, so every penalised CMC must
+        come after Ti-6Al-4V in the marginal list, for both the
+        density-ordered (aircraft) and score-ordered (general) lists."""
+        for category in ("aircraft", "general"):
+            with self.subTest(category=category):
+                r = match_materials(
+                    _run(3.2, 25.0, 30600.0, 0.15, g_load=2.5),
+                    vehicle_category=category,
+                )
+                names = [c.material.name for c in r.marginal]
+                cmc_positions = [
+                    i for i, c in enumerate(r.marginal)
+                    if c.material.category == "composite_ceramic"
+                ]
+                self.assertIn("Ti-6Al-4V", names)
+                self.assertTrue(cmc_positions)
+                self.assertLess(names.index("Ti-6Al-4V"), min(cmc_positions), names)
 
     def test_cmc_not_penalized_above_mach5(self):
         """X-15 (Mach 6.7): CMCs should NOT be penalized."""
@@ -998,11 +1021,12 @@ class TestVehicleCategory(unittest.TestCase):
                     f"{r.viable[i+1].material.density_kgm3} kg/m³)"
                 )
         if len(r.marginal) >= 2:
+            # Deprioritised candidates (penalised CMCs) come last, then density.
             for i in range(len(r.marginal) - 1):
                 self.assertLessEqual(
-                    r.marginal[i].material.density_kgm3,
-                    r.marginal[i + 1].material.density_kgm3,
-                    f"Missile marginal[{i}] is denser than marginal[{i+1}]",
+                    (r.marginal[i].deprioritised, r.marginal[i].material.density_kgm3),
+                    (r.marginal[i + 1].deprioritised, r.marginal[i + 1].material.density_kgm3),
+                    f"Missile marginal[{i}] is out of order relative to marginal[{i+1}]",
                 )
 
     def test_hypersonic_missile_first_viable_not_inconel718(self):

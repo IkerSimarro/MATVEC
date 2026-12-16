@@ -84,7 +84,7 @@ For each historical vehicle:
 |---|---|---|---|---|---|---|
 | SR-71 Blackbird | M3.2 / 25 km / 30,600 kg | Titanium (Ti-6Al-4V family) | `Ti-5Al-2.5Sn` | #1 of 2 | ✓ | Goodall, *SR-71 Blackbird* (1995); SR-71A Flight Manual |
 | X-15 | M6.7 / 30 km / 15,196 kg | Inconel X-750 (nickel superalloy) | `Inconel X-750` | #13 of 17 | ✓ | NASA SP-4221, *The X-15 Hypersonic Flight Research Program* |
-| Concorde | M2.04 / 18 km / 78,000 kg | 2xxx-series Aluminum (Al 2618 not in DB) | `2219-T87` | #10 of 13 (marginal) | ⚠ | Owen, *Concorde and the Americans* (1997); Aérospatiale-BAe materials reports |
+| Concorde | M2.04 / 18 km / 78,000 kg | 2xxx-series Aluminum (Al 2618 not in DB) | `2219-T87` | #7 of 13 (marginal) | ⚠ | Owen, *Concorde and the Americans* (1997); Aérospatiale-BAe materials reports |
 | Apollo Command Module | M22 / 70 km / 5,560 kg | Avcoat ablator (or PICA-class equivalent) | `AVCOAT` | #1 of 10 (TPS) | ✓ | NASA SP-368, *Biomedical Results of Apollo*; NASA TM-X-2069 |
 | Space Shuttle Orbiter | M25 / 80 km / 78,000 kg | RCC + LI-900 (TPS) over Al 2024 substrate | `RCC` | #7 of 10 (TPS) | ✓ | NASA SP-2010-3408, *Wings in Orbit*; NASA TM-2011-216154 |
 | CFM56-class HPT blade | M0.5 / 0 km / 50 kg | Single-crystal nickel (CMSX-4 or Rene N5) | `CMSX-4` fails thermal, structural, creep | — | ✗ | Cohen/Rogers/Saravanamuttoo, *Gas Turbine Theory* 6e Ch. 7; *ASM Specialty Handbook: Heat-Resistant Materials* |
