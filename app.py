@@ -5,7 +5,6 @@ Step 4 Streamlit UI: professional scientific instrument aesthetic.
 Run: streamlit run app.py
 """
 
-import re
 import datetime
 from pathlib import Path
 import streamlit as st
@@ -38,6 +37,16 @@ from core.sensitivity import (
     SensitivityResult,
     _INPUT_DISPLAY_NAMES,
     run_sensitivity,
+)
+from ui.styles import CSS
+from ui.formatting import (
+    card_row,
+    category_label,
+    format_cost_usd_html,
+    instrument_card,
+    make_slug,
+    robustness_badge_html,
+    tornado_row_html,
 )
 
 # ---------------------------------------------------------------------------
@@ -84,537 +93,6 @@ CATEGORY_DESCRIPTIONS = {
 # example: edit the script, re-run, commit the resulting *.json.
 _PRESETS_DIR = Path(__file__).resolve().parent / "presets"
 _BUNDLED_PLACEHOLDER = "— Select a bundled example —"
-
-
-# ---------------------------------------------------------------------------
-# Category display labels
-# ---------------------------------------------------------------------------
-_CATEGORY_LABELS = {
-    "aluminum":            "Aluminum",
-    "titanium":            "Titanium",
-    "steel":               "Steel",
-    "nickel":              "Nickel Superalloy",
-    "cobalt":              "Cobalt Superalloy",
-    "refractory":          "Refractory Metal",
-    "composite_polymer":   "Polymer Composite",
-    "composite_ceramic":   "Ceramic Composite",
-    "uhtc":                "UHTC",
-    "tps":                 "TPS Ablator",
-    "carbon":              "Carbon",
-    "general_engineering": "General Engineering",
-}
-
-def _cat_label(cat: str) -> str:
-    return _CATEGORY_LABELS.get(cat, cat)
-
-
-def _make_slug(label: str) -> str:
-    """Convert a system label to a filename-safe slug."""
-    s = label.lower().replace(" ", "-")
-    s = re.sub(r"[^a-z0-9\-]", "", s)
-    s = re.sub(r"-+", "-", s).strip("-")
-    return s or "analysis"
-
-
-# ---------------------------------------------------------------------------
-# CSS injection — dark scientific instrument theme
-# ---------------------------------------------------------------------------
-_CSS = """
-<style>
-/* ── Global ── */
-html, body, [class*="css"] {
-    font-family: -apple-system, "Segoe UI", sans-serif;
-    font-size: 14px;
-}
-.stApp {
-    background-color: #0d1117;
-    color: #c9d1d9;
-}
-/* ── Sidebar ── */
-[data-testid="stSidebar"] {
-    background-color: #161b22;
-    border-right: 1px solid #21262d;
-}
-[data-testid="stSidebar"] label,
-[data-testid="stSidebar"] p,
-[data-testid="stSidebar"] span {
-    color: #c9d1d9 !important;
-}
-/* ── Main content area ── */
-.block-container {
-    background-color: #0d1117;
-    padding-top: 3.5rem !important;
-}
-/* ── Inputs ── */
-input[type="number"], input[type="text"] {
-    background-color: #161b22 !important;
-    border: 1px solid #30363d !important;
-    color: #c9d1d9 !important;
-    border-radius: 4px !important;
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace !important;
-}
-input[type="number"]:focus, input[type="text"]:focus {
-    border-color: #58a6ff !important;
-    box-shadow: 0 0 0 2px rgba(88,166,255,0.15) !important;
-}
-.stNumberInput label, .stTextInput label, .stRadio label {
-    color: #8b949e !important;
-    font-size: 11px !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.08em !important;
-}
-/* ── Buttons (sharp corners) ── */
-button[kind="primary"], button[kind="secondary"], .stButton > button {
-    background-color: #161b22 !important;
-    border: 1px solid #30363d !important;
-    color: #c9d1d9 !important;
-    border-radius: 3px !important;
-    font-size: 12px !important;
-    font-weight: 500 !important;
-    padding: 0.3rem 0.8rem !important;
-    transition: border-color 0.15s, background-color 0.15s;
-}
-.stButton > button:hover {
-    border-color: #58a6ff !important;
-    background-color: #1f2937 !important;
-    color: #58a6ff !important;
-}
-/* ── Selectbox ── */
-.stSelectbox div[data-baseweb="select"] > div {
-    background-color: #161b22 !important;
-    border: 1px solid #30363d !important;
-    border-radius: 4px !important;
-    color: #c9d1d9 !important;
-}
-/* ── Metrics ── */
-[data-testid="metric-container"] {
-    background-color: #161b22;
-    border: 1px solid #21262d;
-    border-radius: 4px;
-    padding: 0.75rem 1rem;
-}
-[data-testid="metric-container"] label {
-    color: #8b949e !important;
-    font-size: 11px !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.08em !important;
-}
-[data-testid="metric-container"] [data-testid="stMetricValue"] {
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace !important;
-    font-size: 1.5rem !important;
-    color: #58a6ff !important;
-}
-/* ── Tabs ── */
-[data-testid="stTabs"] {
-    background-color: #0d1117;
-}
-button[data-baseweb="tab"] {
-    background-color: transparent !important;
-    border-bottom: 2px solid transparent !important;
-    color: #8b949e !important;
-    font-size: 12px !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.06em !important;
-}
-button[data-baseweb="tab"][aria-selected="true"] {
-    color: #58a6ff !important;
-    border-bottom: 2px solid #58a6ff !important;
-}
-/* ── Info / Warning / Error boxes ── */
-.stAlert {
-    border-radius: 3px !important;
-    border-left-width: 3px !important;
-}
-/* ── Divider ── */
-hr {
-    border-color: #21262d !important;
-    margin: 1rem 0 !important;
-}
-/* ── Expander ── */
-details summary {
-    color: #8b949e !important;
-    font-size: 12px !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.08em !important;
-}
-/* ── Instrument card ── */
-.instrument-card {
-    background-color: #161b22;
-    border: 1px solid #21262d;
-    border-radius: 4px;
-    padding: 1rem 1.25rem;
-    margin-bottom: 0.75rem;
-}
-.card-title {
-    font-size: 10px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: #8b949e;
-    margin-bottom: 0.4rem;
-}
-.card-primary-row {
-    display: flex;
-    align-items: baseline;
-    gap: 0.4rem;
-    margin-bottom: 0.6rem;
-}
-.card-value {
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
-    font-size: 1.75rem;
-    font-weight: 700;
-    color: #58a6ff;
-    line-height: 1;
-}
-.card-unit {
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
-    font-size: 0.9rem;
-    color: #8b949e;
-}
-.card-range {
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
-    font-size: 0.75rem;
-    color: #8b949e;
-    margin-bottom: 0.5rem;
-}
-.card-row {
-    font-size: 13px;
-    color: #c9d1d9;
-    margin: 0.2rem 0;
-    display: flex;
-    gap: 0.5rem;
-}
-.card-row-label {
-    color: #8b949e;
-    min-width: 10rem;
-    font-size: 12px;
-}
-.card-row-value {
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
-    font-size: 13px;
-    color: #c9d1d9;
-}
-.card-badge {
-    display: inline-block;
-    padding: 0.1rem 0.45rem;
-    border-radius: 2px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin-top: 0.4rem;
-}
-.badge-warn {
-    background-color: rgba(210,153,34,0.15);
-    border: 1px solid #d29922;
-    color: #d29922;
-}
-.badge-ok {
-    background-color: rgba(35,134,54,0.15);
-    border: 1px solid #238636;
-    color: #3fb950;
-}
-/* ── Atmosphere panel ── */
-.atm-panel {
-    background-color: #0d1117;
-    border: 1px solid #21262d;
-    border-radius: 4px;
-    padding: 0.75rem 1rem;
-    margin-top: 0.5rem;
-}
-.atm-title {
-    font-size: 10px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: #8b949e;
-    margin-bottom: 0.4rem;
-}
-.atm-row {
-    font-size: 12px;
-    color: #8b949e;
-    display: flex;
-    gap: 0.5rem;
-    margin: 0.15rem 0;
-}
-.atm-val {
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
-    color: #c9d1d9;
-}
-/* ── Material table ── */
-.matvec-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-    color: #c9d1d9;
-    margin-top: 0.5rem;
-}
-.matvec-table thead tr {
-    border-bottom: 1px solid #30363d;
-}
-.matvec-table th {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #8b949e;
-    font-weight: 600;
-    padding: 0.4rem 0.6rem;
-    text-align: left;
-    white-space: nowrap;
-}
-.matvec-table td {
-    padding: 0.35rem 0.6rem;
-    border-bottom: 1px solid #161b22;
-    vertical-align: middle;
-    white-space: nowrap;
-}
-.matvec-table .col-mono {
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
-}
-.matvec-table .col-notes {
-    white-space: normal;
-    font-size: 11px;
-    color: #8b949e;
-    max-width: 280px;
-}
-.matvec-table tr.row-viable > td:first-child {
-    border-left: 3px solid #238636;
-    padding-left: 0.5rem;
-}
-.matvec-table tr.row-marginal > td:first-child {
-    border-left: 3px solid #d29922;
-    padding-left: 0.5rem;
-}
-.matvec-table tr.row-fail > td:first-child {
-    border-left: 3px solid #da3633;
-    padding-left: 0.5rem;
-}
-.matvec-table tr.row-coating > td:first-child {
-    border-left: 3px solid #f0883e;
-    padding-left: 0.5rem;
-}
-.matvec-table tr:hover td {
-    background-color: #1c2128;
-}
-/* ── Export section ── */
-.export-section {
-    background-color: #161b22;
-    border: 1px solid #21262d;
-    border-radius: 4px;
-    padding: 1.25rem 1.5rem;
-    margin-top: 1.5rem;
-}
-.export-title {
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: #8b949e;
-    margin-bottom: 0.75rem;
-}
-.btn-export-primary {
-    display: inline-block;
-    background-color: #1f6feb;
-    color: #ffffff !important;
-    border: 1px solid #388bfd;
-    border-radius: 3px;
-    padding: 0.5rem 1.25rem;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    text-decoration: none;
-}
-.btn-export-secondary {
-    display: inline-block;
-    background-color: #161b22;
-    color: #c9d1d9 !important;
-    border: 1px solid #30363d;
-    border-radius: 3px;
-    padding: 0.5rem 1.25rem;
-    font-size: 13px;
-    cursor: pointer;
-}
-/* ── Section headers ── */
-.section-header {
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: #58a6ff;
-    border-bottom: 1px solid #21262d;
-    padding-bottom: 0.4rem;
-    margin-bottom: 1rem;
-    margin-top: 0.5rem;
-}
-/* ── Regime badge ── */
-.regime-badge {
-    display: inline-block;
-    padding: 0.2rem 0.7rem;
-    border-radius: 2px;
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-}
-.regime-subsonic   { background-color: rgba(88,166,255,0.1);  border:1px solid #58a6ff; color:#79c0ff; }
-.regime-supersonic { background-color: rgba(210,153,34,0.1);  border:1px solid #d29922; color:#e3b341; }
-.regime-hypersonic { background-color: rgba(218,55,51,0.1);   border:1px solid #da3633; color:#f85149; }
-.regime-reentry    { background-color: rgba(188,103,252,0.1); border:1px solid #bc6ffc; color:#d2a8ff; }
-/* ── Computed metric ── */
-.computed-metric {
-    font-size: 12px;
-    color: #8b949e;
-    margin-top: 0.25rem;
-    margin-bottom: 0.6rem;
-}
-.computed-metric span {
-    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
-    color: #79c0ff;
-}
-/* ── Equation section ── */
-.eq-panel {
-    background-color: #161b22;
-    border: 1px solid #21262d;
-    border-radius: 4px;
-    padding: 1rem 1.25rem;
-    margin-bottom: 0.5rem;
-}
-.eq-label {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: #8b949e;
-    margin-bottom: 0.25rem;
-}
-</style>
-"""
-
-
-# ---------------------------------------------------------------------------
-# HTML building blocks
-# ---------------------------------------------------------------------------
-
-def _card_row(label: str, value: str, unit: str = "") -> str:
-    unit_span = f" <span style='color:#8b949e;font-size:11px'>{unit}</span>" if unit else ""
-    return (
-        f'<div class="card-row">'
-        f'<span class="card-row-label">{label}</span>'
-        f'<span class="card-row-value">{value}{unit_span}</span>'
-        f'</div>'
-    )
-
-
-def _instrument_card(title: str, primary_value: str, primary_unit: str,
-                     body_html: str, extra_badges: str = "") -> str:
-    return f"""
-<div class="instrument-card">
-  <div class="card-title">{title}</div>
-  <div class="card-primary-row">
-    <span class="card-value">{primary_value}</span>
-    <span class="card-unit">{primary_unit}</span>
-  </div>
-  {body_html}
-  {extra_badges}
-</div>"""
-
-
-def _format_cost_usd_html(usd: float) -> str:
-    """Compact USD formatter for the materials table (HTML twin of the
-    LaTeX `_format_cost_usd` helper).
-
-    Returns a dash for zero (exotic/2D sentinel) and SI suffixes
-    everywhere else so wide tables stay scannable.
-    """
-    if usd is None or usd <= 0.0:
-        return "&mdash;"
-    if usd < 1.0:
-        return "&lt;$1"
-    if usd < 1e3:
-        return f"${usd:.0f}"
-    if usd < 1e6:
-        return f"${usd / 1e3:.1f}k"
-    if usd < 1e9:
-        return f"${usd / 1e6:.1f}M"
-    return f"${usd / 1e9:.1f}B"
-
-
-_ROBUSTNESS_BADGE_STYLE = {
-    # Green / yellow / red badges keyed by sensitivity label. Centralised
-    # so the colour story matches between the materials table and the
-    # standalone Sensitivity card below it.
-    "robust":     ("#238636", "#fff",   "ROBUST"),
-    "borderline": ("#d29922", "#0d1117", "BORDERLINE"),
-    "knife-edge": ("#f85149", "#fff",   "KNIFE-EDGE"),
-}
-
-
-def _robustness_badge_html(label: str, fraction: float) -> str:
-    """Pill badge for the Robustness column. Falls back to a neutral
-    grey badge if an unknown label sneaks in (defensive — shouldn't
-    happen with the current `run_sensitivity` output)."""
-    bg, fg, txt = _ROBUSTNESS_BADGE_STYLE.get(
-        label, ("#30363d", "#c9d1d9", str(label).upper()),
-    )
-    return (
-        f'<span style="display:inline-block;padding:2px 8px;border-radius:10px;'
-        f'background:{bg};color:{fg};font-size:11px;font-weight:700;'
-        f'letter-spacing:0.05em">{txt}</span>'
-        f'<span style="margin-left:6px;color:#8b949e;font-size:11px">'
-        f'{fraction:.0%}</span>'
-    )
-
-
-def _tornado_row_html(label: str, value: float, value_max: float) -> str:
-    """One row of the inline HTML tornado — mirrors the Pareto _bar_cell
-    pattern at app.py:1916. ``value`` and ``value_max`` are fractional
-    margin-erosions; bar width scales relative to ``value_max`` so the
-    chart stays readable even when one input dominates.
-
-    Significance tiers:
-      * rel < 0.05  → grey bar + italic "negligible" tag (visually
-        "present but trivial", not "broken/empty")
-      * rel < 0.34  → cool brand-blue (#388bfd)
-      * rel < 0.67  → mid brand-blue (#58a6ff)
-      * rel ≥ 0.67  → hot brand-blue (#79c0ff) — the dominant input(s)
-    """
-    if value_max <= 0:
-        rel = 0.0
-        pct = 0.0
-    else:
-        rel = value / value_max
-        pct = max(0.0, min(100.0, rel * 100.0))
-
-    if rel < 0.05:
-        bar_color = "#30363d"
-        value_text = (
-            f"<span style='color:#8b949e'>{value*100:.2f} pp</span>"
-            "<span style='color:#8b949e;font-size:11px;margin-left:8px;"
-            "font-style:italic'>negligible</span>"
-        )
-    else:
-        if rel < 0.34:
-            bar_color = "#388bfd"
-        elif rel < 0.67:
-            bar_color = "#58a6ff"
-        else:
-            bar_color = "#79c0ff"
-        value_text = f"<span style='color:#c9d1d9'>{value*100:.2f} pp</span>"
-
-    return (
-        "<tr>"
-        f"<td style='color:#c9d1d9;width:140px;padding:6px 10px'>{label}</td>"
-        "<td style='position:relative;padding:6px 10px;height:22px'>"
-        f"<div style='position:absolute;left:10px;top:50%;transform:translateY(-50%);"
-        f"height:14px;width:calc({pct:.1f}% - 20px);background:{bar_color};"
-        "opacity:0.55;border-radius:3px'></div>"
-        f"<div style='position:absolute;left:10px;top:50%;transform:translateY(-50%);"
-        f"height:14px;border-left:2px solid {bar_color};border-radius:1px'></div>"
-        "</td>"
-        f"<td class='col-mono' style='text-align:right;width:160px;padding:6px 10px'>"
-        f"{value_text}</td>"
-        "</tr>"
-    )
 
 
 def _candidates_table_html(
@@ -781,7 +259,7 @@ def _candidates_table_html(
             cost_cell_html = (
                 f'<td class="col-mono" '
                 f'style="color:{cost_color};font-weight:{cost_weight};text-align:right">'
-                f'{_format_cost_usd_html(row_cost)}</td>'
+                f'{format_cost_usd_html(row_cost)}</td>'
             )
             if over_ceiling:
                 row_style = ' style="border-left:3px solid #f85149"'
@@ -794,7 +272,7 @@ def _candidates_table_html(
             if robust is not None:
                 robustness_cell_html = (
                     f'<td style="text-align:left">'
-                    f'{_robustness_badge_html(robust.robustness_label, robust.robustness_fraction)}'
+                    f'{robustness_badge_html(robust.robustness_label, robust.robustness_fraction)}'
                     f'</td>'
                 )
             else:
@@ -804,7 +282,7 @@ def _candidates_table_html(
         rows_html += f"""
 <tr class="{row_class}"{row_style}>
   <td><strong>{m.name}</strong>{name_suffix}{substrate_badge}</td>
-  <td style="color:#8b949e">{_cat_label(m.category)}</td>
+  <td style="color:#8b949e">{category_label(m.category)}</td>
   <td class="col-mono">{c.thermal_ceiling_K:.0f}</td>
   <td class="col-mono" style="color:{'#3fb950' if c.thermal_margin_K >= 0 else '#f85149'}">{c.thermal_margin_K:+.0f}</td>
   <td>{thermal_icon} {c.thermal_status}</td>
@@ -850,7 +328,7 @@ def _tps_coatings_table_html(coatings: list) -> str:
         rows_html += f"""
 <tr class="row-coating">
   <td><strong>{m.name}</strong></td>
-  <td style="color:#8b949e">{_cat_label(m.category)}</td>
+  <td style="color:#8b949e">{category_label(m.category)}</td>
   <td class="col-mono">{m.density_kgm3:.0f}</td>
   <td class="col-mono">{c.thermal_ceiling_K:.0f}</td>
   <td class="col-mono" style="color:{'#3fb950' if c.thermal_margin_K >= 0 else '#f85149'}">{c.thermal_margin_K:+.0f}</td>
@@ -874,7 +352,7 @@ def _rejected_table_html(rejected: list) -> str:
         rows_html += f"""
 <tr>
   <td>{m.name}</td>
-  <td style="color:#8b949e">{_cat_label(m.category)}</td>
+  <td style="color:#8b949e">{category_label(m.category)}</td>
   <td style="color:#8b949e">{", ".join(m.applicable_regimes)}</td>
 </tr>"""
     return f"""
@@ -1135,7 +613,7 @@ def _render_session_io() -> None:
             hot_section_temp_K=hot_K,
             cost_ceiling_usd=float(s.get("cost_ceiling_usd", 1_000_000.0)),
         )
-        slug = _make_slug(session.system_label)
+        slug = make_slug(session.system_label)
         ts   = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         json_text = session_to_json(session)
         st.download_button(
@@ -1902,20 +1380,20 @@ def _show_physics(physics, vehicle_category: str = "general") -> None:
         if uses_recovery:
             # Recovery temperature model (M < 5): heat flux rows are meaningless (zero)
             uncertainty_pct = "±15%"
-            body += _card_row("T_wall range",          f"{th.T_wall_min_K:.0f} – {th.T_wall_max_K:.0f}", f"K  ({uncertainty_pct})")
-            body += _card_row("Total stagnation temp",  f"{th.T_stag_K:.0f}",                              "K")
-            body += _card_row("Sea-level worst case",   f"{th.T_wall_sealevel_K:.0f}",                     "K")
+            body += card_row("T_wall range",          f"{th.T_wall_min_K:.0f} – {th.T_wall_max_K:.0f}", f"K  ({uncertainty_pct})")
+            body += card_row("Total stagnation temp",  f"{th.T_stag_K:.0f}",                              "K")
+            body += card_row("Sea-level worst case",   f"{th.T_wall_sealevel_K:.0f}",                     "K")
             thermal_badge = '<span class="card-badge badge-ok">Recovery temp model</span>'
         else:
             # Sutton-Graves model (M >= 5)
             uncertainty_pct = "±20%"
-            body += _card_row("Convective heat flux",   f"{th.q_conv_Wm2 / 1e6:.4f}",                     "MW/m²")
-            body += _card_row("T_wall range",           f"{th.T_wall_min_K:.0f} – {th.T_wall_max_K:.0f}", f"K  ({uncertainty_pct})")
-            body += _card_row("Total stagnation temp",  f"{th.T_stag_K:.0f}",                              "K")
-            body += _card_row("Sea-level worst case",   f"{th.T_wall_sealevel_K:.0f}",                     "K")
+            body += card_row("Convective heat flux",   f"{th.q_conv_Wm2 / 1e6:.4f}",                     "MW/m²")
+            body += card_row("T_wall range",           f"{th.T_wall_min_K:.0f} – {th.T_wall_max_K:.0f}", f"K  ({uncertainty_pct})")
+            body += card_row("Total stagnation temp",  f"{th.T_stag_K:.0f}",                              "K")
+            body += card_row("Sea-level worst case",   f"{th.T_wall_sealevel_K:.0f}",                     "K")
             thermal_badge = '<span class="card-badge badge-ok">SG radiation-equilibrium</span>'
         st.markdown(
-            _instrument_card("Wall Temperature", f"{th.T_wall_K:.0f}", "K", body, thermal_badge),
+            instrument_card("Wall Temperature", f"{th.T_wall_K:.0f}", "K", body, thermal_badge),
             unsafe_allow_html=True,
         )
 
@@ -1951,8 +1429,8 @@ def _show_physics(physics, vehicle_category: str = "general") -> None:
 
         # Propulsion card — fuel rows filtered by vehicle category and Mach regime
         body = ""
-        body += _card_row("Peak power",   f"{prop.P_peak_W / 1e9:.3f}",  "GW")
-        body += _card_row("Total energy", f"{prop.E_total_J / 1e12:.4f}", "TJ")
+        body += card_row("Peak power",   f"{prop.P_peak_W / 1e9:.3f}",  "GW")
+        body += card_row("Total energy", f"{prop.E_total_J / 1e12:.4f}", "TJ")
 
         # Fuel reference — branch by category and (for aircraft) by Mach regime.
         # Hypersonic airframes (M >= 5) cannot use air-breathing turbines; show
@@ -1963,7 +1441,7 @@ def _show_physics(physics, vehicle_category: str = "general") -> None:
 
         if vehicle_category == "reentry":
             # Reentry capsules decelerate aerodynamically — no propulsion fuel.
-            body += _card_row("Propulsion fuel", "none", "(aerodynamic deceleration)")
+            body += card_row("Propulsion fuel", "none", "(aerodynamic deceleration)")
         elif is_hypersonic_airframe:
             # X-15-class: Reaction Motors XLR99 used anhydrous NH3 + LOX.
             # ~8 MJ/kg of combined propellant (NH3 LHV 18.6 MJ/kg, O2/NH3 ~1.41).
@@ -1971,18 +1449,18 @@ def _show_physics(physics, vehicle_category: str = "general") -> None:
             # assumes sustained thrust over full duration) — rockets accelerate
             # and coast, they don't burn for the full cruise segment.
             nh3_lox_mass = prop.KE_J / 8.0e6
-            body += _card_row("Ammonia + LOX (rocket, KE basis)", f"{nh3_lox_mass:.0f}", "kg")
+            body += card_row("Ammonia + LOX (rocket, KE basis)", f"{nh3_lox_mass:.0f}", "kg")
         else:
-            body += _card_row("Kerosene/JP-7 (ref.)", f"{prop.fuel_mass_kerosene_kg:.0f}", "kg")
+            body += card_row("Kerosene/JP-7 (ref.)", f"{prop.fuel_mass_kerosene_kg:.0f}", "kg")
 
         if vehicle_category == "hypersonic_missile":
             htpb_mass = prop.E_total_J / 5.0e6
-            body += _card_row("Solid rocket (HTPB ~5 MJ/kg)", f"{htpb_mass:.0f}", "kg")
+            body += card_row("Solid rocket (HTPB ~5 MJ/kg)", f"{htpb_mass:.0f}", "kg")
         elif vehicle_category not in ("aircraft", "hypersonic_missile", "reentry"):
             # general/turbine/hypersonic_aircraft (legacy) — LH₂ as energetic analogue
-            body += _card_row("LH₂ equivalent", f"{prop.fuel_mass_LH2_kg:.0f}", "kg")
+            body += card_row("LH₂ equivalent", f"{prop.fuel_mass_LH2_kg:.0f}", "kg")
         st.markdown(
-            _instrument_card("Kinetic Energy", f"{prop.KE_J / 1e9:.3f}", "GJ", body),
+            instrument_card("Kinetic Energy", f"{prop.KE_J / 1e9:.3f}", "GJ", body),
             unsafe_allow_html=True,
         )
 
@@ -1990,13 +1468,13 @@ def _show_physics(physics, vehicle_category: str = "general") -> None:
         # Structural card — three components before combined
         q_dyn_contrib = struct.q_dyn_Pa / 1e6   # dynamic pressure in MPa (raw, before safety factor)
         body = ""
-        body += _card_row("1. Inertial stress",  f"{struct.sigma_inertial_MPa:.1f}", "MPa  (raw)")
-        body += _card_row("2. Dynamic pressure", f"{q_dyn_contrib:.2f}",            "MPa  (raw, q_dyn / A_ref)")
-        body += _card_row(f"  × safety factor",  f"× {STRUCTURAL_SAFETY_FACTOR}  →  {struct.sigma_combined_MPa:.1f}", "MPa")
-        body += _card_row("3. Thermal ref (σ_th)", f"{struct.sigma_thermal_ref_MPa:.1f}", "MPa  (E=200 GPa, α=12e-6)")
-        body += _card_row("Dynamic pressure",    f"{struct.q_dyn_Pa / 1000:.2f}",   "kPa")
+        body += card_row("1. Inertial stress",  f"{struct.sigma_inertial_MPa:.1f}", "MPa  (raw)")
+        body += card_row("2. Dynamic pressure", f"{q_dyn_contrib:.2f}",            "MPa  (raw, q_dyn / A_ref)")
+        body += card_row(f"  × safety factor",  f"× {STRUCTURAL_SAFETY_FACTOR}  →  {struct.sigma_combined_MPa:.1f}", "MPa")
+        body += card_row("3. Thermal ref (σ_th)", f"{struct.sigma_thermal_ref_MPa:.1f}", "MPa  (E=200 GPa, α=12e-6)")
+        body += card_row("Dynamic pressure",    f"{struct.q_dyn_Pa / 1000:.2f}",   "kPa")
         st.markdown(
-            _instrument_card("Tensile Requirement", f"{struct.sigma_tensile_required_MPa:.0f}", "MPa", body),
+            instrument_card("Tensile Requirement", f"{struct.sigma_tensile_required_MPa:.0f}", "MPa", body),
             unsafe_allow_html=True,
         )
 
@@ -2006,11 +1484,11 @@ def _show_physics(physics, vehicle_category: str = "general") -> None:
             if em.plasma_sheath else ""
         )
         body = ""
-        body += _card_row("Peak wavelength", f"{em.lambda_peak_um:.3f}", "µm")
-        body += _card_row("Emission band",   em.emission_band, "")
-        body += _card_row("Plasma sheath",   "YES" if em.plasma_sheath else "no", "")
+        body += card_row("Peak wavelength", f"{em.lambda_peak_um:.3f}", "µm")
+        body += card_row("Emission band",   em.emission_band, "")
+        body += card_row("Plasma sheath",   "YES" if em.plasma_sheath else "no", "")
         st.markdown(
-            _instrument_card("Radiated Power", f"{em.P_rad_W / 1e3:.2f}", "kW", body, plasma_badge),
+            instrument_card("Radiated Power", f"{em.P_rad_W / 1e3:.2f}", "kW", body, plasma_badge),
             unsafe_allow_html=True,
         )
 
@@ -2340,7 +1818,7 @@ def _show_sensitivity(sensitivity: SensitivityResult | None) -> None:
         )
     else:
         body = "".join(
-            _tornado_row_html(
+            tornado_row_html(
                 _INPUT_DISPLAY_NAMES.get(k, k), v, v_max
             )
             for k, v in tornado_items
@@ -2393,7 +1871,7 @@ def _show_sensitivity(sensitivity: SensitivityResult | None) -> None:
         body_rows.append(
             "<tr>"
             f"<td><strong>{r.material_name}</strong></td>"
-            f"<td>{_robustness_badge_html(r.robustness_label, r.robustness_fraction)}</td>"
+            f"<td>{robustness_badge_html(r.robustness_label, r.robustness_fraction)}</td>"
             f"<td class='col-mono'>{r.n_scenarios_viable} / {r.n_scenarios_total}</td>"
             f"<td style='color:#8b949e'>{_INPUT_DISPLAY_NAMES.get(r.critical_input, r.critical_input)}</td>"
             "</tr>"
@@ -2593,7 +2071,7 @@ def _show_component_zones(physics, vehicle_category: str) -> None:
             if top:
                 rows = []
                 for c in top:
-                    cat = _cat_label(c.material.category)
+                    cat = category_label(c.material.category)
                     badge = ""
                     if c in zr.match.marginal:
                         badge = (
@@ -2623,7 +2101,7 @@ def _show_component_zones(physics, vehicle_category: str) -> None:
                 f'<div style="font-size:12px;color:#8b949e;line-height:1.4;'
                 f'margin:2px 0 8px">{zr.zone.description}</div>'
             )
-            body += _card_row(
+            body += card_row(
                 "σ_req (local)",
                 f"{zr.sigma_req_zone_MPa:.0f}",
                 "MPa",
@@ -2637,7 +2115,7 @@ def _show_component_zones(physics, vehicle_category: str) -> None:
             body += top_html
 
             st.markdown(
-                _instrument_card(
+                instrument_card(
                     zr.zone.name,
                     f"{zr.T_wall_zone_K:.0f}",
                     "K  (T_wall local)",
@@ -2675,7 +2153,7 @@ def _show_export(
   </p>
 </div>""", unsafe_allow_html=True)
 
-    slug = _make_slug(system_label)
+    slug = make_slug(system_label)
     ts   = datetime.datetime.now().strftime("%Y%m%d_%H%M")
     # The PDF export must use the same cost ceiling as the on-screen Pareto
     # and materials table, otherwise a user who tightens the slider and
@@ -2753,7 +2231,7 @@ def _show_export(
 # ---------------------------------------------------------------------------
 
 def main() -> None:
-    st.markdown(_CSS, unsafe_allow_html=True)
+    st.markdown(CSS, unsafe_allow_html=True)
 
     # ── Sidebar (preset + advanced + sensitivity sliders + IO) ──
     sidebar_inputs = _sidebar()
