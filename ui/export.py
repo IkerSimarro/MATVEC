@@ -10,10 +10,6 @@ from core.sensitivity import SensitivityResult
 from ui.formatting import make_slug
 
 
-# ---------------------------------------------------------------------------
-# Export stub
-# ---------------------------------------------------------------------------
-
 def show_export(
     physics, match_result, system_label: str,
     *, cost_ceiling_usd: float = 1_000_000.0,
@@ -21,13 +17,11 @@ def show_export(
     design_lifetime_hours: float = 1.0,
     panel_thickness_m: float = 0.002,
 ) -> None:
-    st.markdown("""
-<div class="export-section">
-  <div class="export-title">Report Export</div>
-  <p style="font-size:12px;color:#8b949e;margin:0 0 0.75rem">
-    Generate a full technical report with equations, tables, and material assessments.
-  </p>
-</div>""", unsafe_allow_html=True)
+    """PDF report and LaTeX source for the current envelope."""
+    st.caption("The full report: inputs, atmosphere, thermal and structural "
+               "derivations, materials, per-zone, trade-off and method "
+               "sections, with references. The command line writes the "
+               "same report.")
 
     slug = make_slug(system_label)
     ts   = datetime.datetime.now().strftime("%Y%m%d_%H%M")
@@ -37,9 +31,9 @@ def show_export(
     # see in the browser.
     ceiling = float(cost_ceiling_usd) or 1_000_000.0
 
-    col_pdf, col_tex, _ = st.columns([2, 2, 6])
+    col_pdf, col_tex, _ = st.columns([1, 1, 2])
     with col_pdf:
-        if st.button("📄  Export Report (PDF)", use_container_width=True, key="btn_pdf"):
+        if st.button("Build PDF report", width="stretch", key="btn_pdf"):
             _pdf_error: str | None = None
             with st.spinner("Compiling report with pdflatex…"):
                 try:
@@ -55,7 +49,7 @@ def show_export(
                     _pdf_error = str(_exc)
             if pdf_bytes:
                 st.download_button(
-                    label="⬇  Download PDF Report",
+                    label="Download PDF",
                     data=pdf_bytes,
                     file_name=f"matvec_{slug}_{ts}.pdf",
                     mime="application/pdf",
@@ -63,13 +57,11 @@ def show_export(
                 )
             else:
                 if _pdf_error:
-                    st.error("pdflatex compilation failed — log:")
+                    st.error("pdflatex failed. Log:")
                     st.code(_pdf_error, language="text")
                 else:
-                    st.error(
-                        "pdflatex not found. "
-                        "Download the LaTeX source and compile manually."
-                    )
+                    st.error("pdflatex is not installed here. Download "
+                             "the LaTeX source and compile it yourself.")
                 tex_src, _ = generate_tex_source(
                     physics, match_result, system_label,
                     cost_ceiling_usd=ceiling,
@@ -78,14 +70,14 @@ def show_export(
                     panel_thickness_m=panel_thickness_m,
                 )
                 st.download_button(
-                    label="⬇  Download LaTeX Source (.tex)",
+                    label="Download .tex",
                     data=tex_src.encode("utf-8"),
                     file_name=f"matvec_{slug}_{ts}.tex",
                     mime="text/plain",
                     key="dl_tex_fallback",
                 )
     with col_tex:
-        if st.button("📋  Export LaTeX Source (.tex)", use_container_width=True, key="btn_tex"):
+        if st.button("Build LaTeX source", width="stretch", key="btn_tex"):
             tex_src, _ = generate_tex_source(
                 physics, match_result, system_label,
                 cost_ceiling_usd=ceiling,
@@ -94,7 +86,7 @@ def show_export(
                 panel_thickness_m=panel_thickness_m,
             )
             st.download_button(
-                label="⬇  Download .tex Source",
+                label="Download .tex",
                 data=tex_src.encode("utf-8"),
                 file_name=f"matvec_{slug}_{ts}.tex",
                 mime="text/plain",

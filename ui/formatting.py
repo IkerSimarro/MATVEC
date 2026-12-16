@@ -1,4 +1,4 @@
-"""Small HTML building blocks shared by the result panels."""
+"""Display labels, filename slugs and the HTML pieces of the trade-offs tab."""
 
 import re
 
@@ -35,52 +35,8 @@ def make_slug(label: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# HTML building blocks
+# HTML pieces still used by the trade-offs tab
 # ---------------------------------------------------------------------------
-
-def card_row(label: str, value: str, unit: str = "") -> str:
-    unit_span = f" <span style='color:#8b949e;font-size:11px'>{unit}</span>" if unit else ""
-    return (
-        f'<div class="card-row">'
-        f'<span class="card-row-label">{label}</span>'
-        f'<span class="card-row-value">{value}{unit_span}</span>'
-        f'</div>'
-    )
-
-
-def instrument_card(title: str, primary_value: str, primary_unit: str,
-                     body_html: str, extra_badges: str = "") -> str:
-    return f"""
-<div class="instrument-card">
-  <div class="card-title">{title}</div>
-  <div class="card-primary-row">
-    <span class="card-value">{primary_value}</span>
-    <span class="card-unit">{primary_unit}</span>
-  </div>
-  {body_html}
-  {extra_badges}
-</div>"""
-
-
-def format_cost_usd_html(usd: float) -> str:
-    """Compact USD formatter for the materials table (HTML twin of the
-    LaTeX `_format_cost_usd` helper).
-
-    Returns a dash for zero (exotic/2D sentinel) and SI suffixes
-    everywhere else so wide tables stay scannable.
-    """
-    if usd is None or usd <= 0.0:
-        return "&mdash;"
-    if usd < 1.0:
-        return "&lt;$1"
-    if usd < 1e3:
-        return f"${usd:.0f}"
-    if usd < 1e6:
-        return f"${usd / 1e3:.1f}k"
-    if usd < 1e9:
-        return f"${usd / 1e6:.1f}M"
-    return f"${usd / 1e9:.1f}B"
-
 
 _ROBUSTNESS_BADGE_STYLE = {
     # Green / yellow / red badges keyed by sensitivity label. Centralised

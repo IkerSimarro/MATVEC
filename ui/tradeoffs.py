@@ -299,3 +299,37 @@ def show_pareto(
             f'{items}</ol></div>',
             unsafe_allow_html=True,
         )
+
+
+# ---------------------------------------------------------------------------
+# Property-similarity cross-check (core/surrogate.py)
+# ---------------------------------------------------------------------------
+
+def show_surrogate(surrogate, result) -> None:
+    """Nearest materials in property space, next to the screen's verdict.
+
+    A cross-check only: it does not run the physics checks.
+    """
+    with st.expander("Cross-check: nearest materials by properties"):
+        st.caption(
+            "The 10 materials whose properties (standardised) are closest to "
+            "a target: the category's density limit, the reference required "
+            "stress and the wall temperature, with fixed mid-range values for "
+            "melting point, conductivity, stiffness and expansion. If this "
+            "list and the screen disagree a lot, look at why. "
+            f"Overlap with the viable and marginal list: "
+            f"{surrogate.agreement_with_margin_ranking:.0%}."
+        )
+        passed = {c.material.name for c in result.viable + result.marginal}
+        st.dataframe(
+            [
+                {
+                    "Material": m.name,
+                    "Distance": round(d, 2),
+                    "Passed the screen": "yes" if m.name in passed else "no",
+                }
+                for m, d in zip(surrogate.candidates, surrogate.distances)
+            ],
+            hide_index=True,
+            width="stretch",
+        )

@@ -271,6 +271,16 @@ class TestPageLayout(unittest.TestCase):
                        "Strength margin (%)", "Creep"):
             self.assertIn(column, table.columns)
 
+    def test_tradeoffs_tab_has_property_cross_check(self):
+        at = _run_default()
+        labels = [e.label for e in at.expander]
+        self.assertIn("Cross-check: nearest materials by properties", labels)
+
+    def test_export_buttons_have_plain_labels(self):
+        labels = [b.label for b in _run_default().button]
+        self.assertIn("Build PDF report", labels)
+        self.assertIn("Build LaTeX source", labels)
+
     def test_fuel_and_infrared_cards_removed(self):
         text = _page_text(_run_default())
         for gone in ("Kerosene", "Radiated Power", "Peak wavelength", "Kinetic Energy"):

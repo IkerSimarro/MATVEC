@@ -209,8 +209,8 @@ def show_materials(
     if show_soak:
         st.info(
             f"**Transient screening active.** The flight is shorter than "
-            f"300 s, so materials are checked at the peak temperature "
-            f"reached through a {panel_thickness_m * 1000:.1f} mm panel "
+            f"300 s, so materials are checked at the peak back-face "
+            f"temperature of a {panel_thickness_m * 1000:.1f} mm panel "
             f"(Soak column), not the steady wall temperature."
         )
 

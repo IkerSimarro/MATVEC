@@ -18,7 +18,7 @@ from ui.sidebar import render_sidebar
 from ui.state import build_session_from_widgets
 from ui.styles import CSS
 from ui.summary import render_header, render_verdict
-from ui.tradeoffs import show_pareto, show_sensitivity
+from ui.tradeoffs import show_pareto, show_sensitivity, show_surrogate
 from ui.zones import show_component_zones
 
 st.set_page_config(
@@ -96,6 +96,7 @@ def main() -> None:
         show_pareto(physics, result, vehicle_category,
                     cost_ceiling_usd=cost_ceiling_usd)
         show_sensitivity(sensitivity)
+        show_surrogate(session_result.surrogate, result)
     with tab_export:
         show_export(
             physics, result, session.system_label,

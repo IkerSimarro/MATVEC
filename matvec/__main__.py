@@ -45,7 +45,7 @@ from core.session import SessionSchema, json_to_session
 # ---------------------------------------------------------------------------
 
 def _slug(label: str) -> str:
-    """Filename-safe slug — matches ``app.py::_make_slug`` semantics.
+    """Filename-safe slug — matches ``ui.formatting.make_slug``.
 
     Keeps CLI-generated and UI-generated filenames identical for the
     same system label, so a validate-command PDF and a Streamlit-

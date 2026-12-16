@@ -65,8 +65,8 @@ def _render_more_inputs() -> dict:
         flight_duration_s = st.number_input(
             "Flight duration (s)", min_value=1.0, max_value=86400.0,
             step=10.0, format="%.0f", key="flight_duration_s",
-            help="Below 300 s, materials are checked at the peak temperature "
-                 "reached through the panel (1D transient solver) instead of "
+            help="Below 300 s, metals are checked at the peak back-face "
+                 "temperature of the panel (1D transient solver) instead of "
                  "the steady wall temperature.",
         )
         design_lifetime_hours = st.number_input(
