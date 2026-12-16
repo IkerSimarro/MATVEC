@@ -32,6 +32,7 @@ _APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 import app  # noqa: E402
+from ui.state import PRESETS_DIR  # noqa: E402
 from core.session import json_to_session  # noqa: E402
 
 
@@ -166,13 +167,13 @@ class TestBundledFolderInvariants(unittest.TestCase):
 
     def test_presets_dir_exists(self):
         self.assertTrue(
-            app._PRESETS_DIR.is_dir(),
-            f"{app._PRESETS_DIR} does not exist — run "
+            PRESETS_DIR.is_dir(),
+            f"{PRESETS_DIR} does not exist — run "
             "scripts/generate_example_presets.py to populate it.",
         )
 
     def test_every_bundled_json_round_trips(self):
-        for path in sorted(app._PRESETS_DIR.glob("*.json")):
+        for path in sorted(PRESETS_DIR.glob("*.json")):
             with self.subTest(file=path.name):
                 schema = json_to_session(path.read_text(encoding="utf-8"))
                 self.assertTrue(
@@ -183,10 +184,10 @@ class TestBundledFolderInvariants(unittest.TestCase):
     def test_at_least_one_bundled_example(self):
         """If the folder is empty the dropdown silently disappears —
         better to fail fast in CI."""
-        files = list(app._PRESETS_DIR.glob("*.json"))
+        files = list(PRESETS_DIR.glob("*.json"))
         self.assertGreaterEqual(
             len(files), 1,
-            f"{app._PRESETS_DIR} contains no .json files — bundled "
+            f"{PRESETS_DIR} contains no .json files — bundled "
             "examples are missing.",
         )
 
