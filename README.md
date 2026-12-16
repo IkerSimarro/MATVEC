@@ -1,5 +1,7 @@
 # MATVEC
 
+[![tests](https://github.com/IkerSimarro/MATVEC/actions/workflows/tests.yml/badge.svg)](https://github.com/IkerSimarro/MATVEC/actions/workflows/tests.yml)
+
 **Concept-phase materials screening for high-speed flight.** You give it a
 flight envelope (Mach, altitude, mass, g-load, nose radius, duration, design
 lifetime). It computes the aerodynamic heating and structural load, checks
@@ -10,7 +12,14 @@ reports which are viable, which are marginal, and why the rest fail.
 [Validation](#validation) · [Worked example](#worked-example-sr-71) ·
 [Limitations](#limitations)
 
-<!-- Hero screenshot of the app goes here: docs/img/hero.png -->
+![MATVEC on the SR-71 envelope: wall temperature, viable count and main rejection reason, then the ranked materials table](docs/img/hero.png)
+
+The app puts the answer first: wall temperature, how many materials are
+viable and the main reason the rest fail, then the ranked table with a
+"why" panel per material and a margin map (thermal vs. strength margin
+for every screened material). Tabs below hold the equations with wall
+temperature plotted against Mach, per-zone results, trade-offs (Pareto
+front, sensitivity sweep) and the PDF / LaTeX report.
 
 > **Scope.** MATVEC answers one early-design question: *which material
 > families are worth a closer look for this envelope?* It does not size
@@ -139,7 +148,7 @@ MATVEC lands in the right family.
 
 ## Run it
 
-Requires Python 3.10+.
+Tested on Python 3.11 and 3.13.
 
 ```bash
 git clone https://github.com/IkerSimarro/MATVEC.git
@@ -148,7 +157,8 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-**Tests:** `python -m pytest` (about 40 s).
+**Tests:** `python -m pytest` (about 40 s). GitHub Actions runs them on
+every push; the two tests that compile a PDF skip when `pdflatex` is absent.
 
 **Command line**, no Streamlit needed:
 
@@ -172,7 +182,7 @@ python scripts/make_readme_figures.py
 ## Project structure
 
 ```
-app.py                    Streamlit app (entry point for Streamlit Community Cloud)
+app.py                    Streamlit entry point: page layout only (deployed on Streamlit Community Cloud)
 core/                     Physics and screening; no Streamlit imports
   physics_engine.py       ISA atmosphere, aerodynamic heating, required stress
   matching_engine.py      Thermal / structural / creep screen, classification, ranking
@@ -181,17 +191,29 @@ core/                     Physics and screening; no Streamlit imports
   transient_heat.py       1D transient conduction for short flights
   api.py                  run_session(): envelope in, all results out
   session.py              The envelope as a dataclass, with JSON round-trip
-  presets.py              Bundled example envelopes
+  presets.py              Named envelopes for the CLI and tests
   category_inference.py   Suggests a vehicle category from the envelope
   component_zones.py      Per-zone heating and load multipliers
-  pareto.py               Pareto front over weight and margins
+  pareto.py               Pareto front over weight, thermal and strength shortfall, availability, cost
   sensitivity.py          Re-runs the screen with each input perturbed
   surrogate.py            Nearest neighbours in material-property space
   latex_export.py         LaTeX / PDF report
+ui/                       Streamlit page sections
+  sidebar.py              Inputs and example picker
+  setup_form.py           Flight-envelope inputs and vehicle-category notes
+  state.py                Widget defaults, example loading, session JSON
+  summary.py              Header, verdict strip, margin map
+  materials_table.py      Ranked table, "why" panel, rejection counts
+  charts.py               Altair charts: margin map, wall temperature vs. Mach, tornado
+  physics_panel.py        Physics & equations tab
+  zones.py                Per-zone tab
+  tradeoffs.py            Trade-offs tab: Pareto front, sensitivity, nearest neighbours
+  export.py               Export tab: PDF and LaTeX report
 matvec/                   Command-line interface (python -m matvec)
 presets/                  Example envelopes as JSON
-scripts/                  Validation run and README figure
-tests/                    pytest suite
+scripts/                  Validation run, README figure, hero screenshot
+tests/                    pytest suite (run by .github/workflows/tests.yml)
+docs/img/                 README images
 VALIDATION.md             Six historical vehicles: method, results, discussion
 ```
 
