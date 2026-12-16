@@ -243,9 +243,13 @@ _ALL_BIBITEMS = {
         r"\bibitem{icao7488} International Civil Aviation Organization (1993). "
         r"\textit{Manual of the ICAO Standard Atmosphere}, 3rd ed. ICAO Doc 7488.",
     "milhdbk5":
-        r"\bibitem{milhdbk5} U.S.\ Department of Defense (2003). "
-        r"\textit{Metallic Materials Properties Development and Standardization (MMPDS-17)}, "
-        r"formerly MIL-HDBK-5.",
+        r"\bibitem{milhdbk5} Battelle Memorial Institute. "
+        r"\textit{Metallic Materials Properties Development and Standardization (MMPDS-17)}. "
+        r"U.S.\ Federal Aviation Administration. Successor to MIL-HDBK-5.",
+    "far25":
+        r"\bibitem{far25} U.S.\ Federal Aviation Administration. "
+        r"14 CFR \S 25.303, \textit{Factor of safety}; "
+        r"EASA CS 25.303 is equivalent.",
     "asmhandbook":
         r"\bibitem{asmhandbook} ASM International (1990--2022). "
         r"\textit{ASM Handbook}, Vols.\ 1 \& 2. Materials Park, OH.",
@@ -277,7 +281,7 @@ _ALL_BIBITEMS = {
         r"\textit{Material Property Data}. Available: matweb.com.",
 }
 
-_ALWAYS_CITE = {"sutton1971", "tauber1989", "icao7488", "milhdbk5",
+_ALWAYS_CITE = {"sutton1971", "tauber1989", "icao7488", "milhdbk5", "far25",
                 "asmhandbook", "cedillos2016", "fahrenholtz2017"}
 
 
@@ -776,7 +780,7 @@ def _sec_structural(physics, vehicle_category: str = "general") -> str:
          r"reference thermal stress and to the per-material thermal stress in the "
          r"feasibility screen."),
         "",
-        r"\textbf{Combined Requirement (MIL-HDBK-5 \cite{milhdbk5}, safety factor $1.5\times$):}",
+        r"\textbf{Combined Requirement (factor of safety $1.5$, 14 CFR / CS 25.303 \cite{far25}):}",
         r"\begin{align}",
         (f"\\sigma_{{\\text{{req}}}} &= 1.5 \\times "
          f"(\\sigma_{{\\text{{inertial}}}} + \\sigma_q) + \\sigma_{{\\text{{th,ref}}}} "
@@ -791,7 +795,7 @@ def _sec_structural(physics, vehicle_category: str = "general") -> str:
          _fmt_mpa_sci(s.sigma_inertial_MPa)),
         (r"Dynamic pressure $q_{\text{dyn}} / 10^6$ (raw)",
          f"{q_dyn_MPa:.4f}\\,MPa"),
-        (r"Combined $\times 1.5$ (MIL-HDBK-5) $\sigma_{\text{comb}}$",
+        (r"Combined $\times 1.5$ (factor of safety) $\sigma_{\text{comb}}$",
          f"{s.sigma_combined_MPa:.1f}\\,MPa"),
         (r"Reference thermal stress $\sigma_{\text{th,ref}}$",
          f"{s.sigma_thermal_ref_MPa:.1f}\\,MPa"),
@@ -2181,10 +2185,11 @@ def _sec_methodology(physics) -> str:
         thermal_limitation,
         "",
         r"\subsection{Structural Model}",
-        r"Simplified beam theory with the MIL-HDBK-5 structural safety factor of "
-        r"$1.5\times$ \cite{milhdbk5}. "
-        r"Uniform stress distribution assumption yields a conservative lower bound on peak stress "
-        r"for non-uniform geometries. "
+        r"The mechanical stress is the inertial load plus dynamic pressure spread uniformly "
+        r"over a reference cross-section $\pi (L/2)^2$, multiplied by the ultimate factor of "
+        r"safety of $1.5$ (14 CFR / CS 25.303 \cite{far25}). "
+        r"For most envelopes this term is small next to the restrained thermal stress, so the "
+        r"requirement is dominated by thermal stress. "
         r"Reference constants $E_{\text{ref}} = 200$\,GPa and "
         r"$\alpha_{\text{ref}} = 12 \times 10^{-6}$\,K$^{-1}$ define the structural requirement "
         r"and are used directly for polymer matrix composites; "

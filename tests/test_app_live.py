@@ -192,6 +192,28 @@ class TestBundledFolderInvariants(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# TestGoverningEquations — the equations panel shows what the code runs
+# ---------------------------------------------------------------------------
+class TestGoverningEquations(unittest.TestCase):
+
+    def _latex(self):
+        return " ".join(el.value for el in _run_default().latex)
+
+    def test_wall_temperature_model_is_chosen_by_mach(self):
+        # The code uses recovery temperature below Mach 5 and Sutton-Graves
+        # radiation equilibrium at Mach 5 and above; it never takes a min().
+        shown = self._latex()
+        self.assertIn(r"\begin{cases}", shown)
+        self.assertNotIn(r"\min", shown)
+
+    def test_no_radiative_heating_equation(self):
+        self.assertNotIn("q_{rad}", self._latex())
+
+    def test_stress_equation_shows_relief_factor(self):
+        self.assertIn("k_{relief}", self._latex())
+
+
+# ---------------------------------------------------------------------------
 # TestMainCanvasFormHierarchy — Flight Envelope form is on the main canvas
 # inside the Setup tab; the page is split into 3 tabs.
 # ---------------------------------------------------------------------------

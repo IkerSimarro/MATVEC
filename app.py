@@ -53,7 +53,7 @@ st.set_page_config(
 _GAMMA = 1.4
 _R_AIR = 287.05
 _RECOVERY_FACTOR = 0.85
-_SAFETY_FACTOR = 1.5   # MIL-HDBK-5
+_SAFETY_FACTOR = 1.5   # ultimate factor of safety, 14 CFR / CS 25.303
 
 # NOTE: the in-source EXAMPLES dict, _PRESET_NOTES dict, and image-binding
 # (VEHICLE_IMG_LOCAL/URL) maps were removed when the preset dropdown was
@@ -2069,17 +2069,25 @@ def _show_equations() -> None:
     st.markdown('<div class="section-header">Governing Equations</div>', unsafe_allow_html=True)
     eq1, eq2 = st.columns(2)
     with eq1:
-        st.markdown('<div class="eq-panel"><div class="eq-label">Sutton-Graves Convective Heating (ρ kg/m³, R_n m, V m/s → q W/m²)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="eq-panel"><div class="eq-label">Wall temperature (model chosen by Mach number)</div>', unsafe_allow_html=True)
+        st.latex(
+            r"T_{wall} = \begin{cases}"
+            r"T_{amb}\left(1 + r\,\frac{\gamma-1}{2}M^2\right), \; r = 0.85 & M < 5 \\[4pt]"
+            r"\left(\dfrac{q_{conv}}{\varepsilon\,\sigma_{SB}}\right)^{1/4} & M \geq 5"
+            r"\end{cases}"
+        )
+        st.markdown('</div>', unsafe_allow_html=True)
+
+        st.markdown('<div class="eq-panel" style="margin-top:0.5rem"><div class="eq-label">Sutton-Graves stagnation-point heating, M ≥ 5 (ρ kg/m³, R_n m, V m/s → q W/m²)</div>', unsafe_allow_html=True)
         st.latex(r"q_{conv} = C \sqrt{\frac{\rho}{R_n}}\,V^3, \quad C = 1.7415 \times 10^{-4}")
         st.markdown('</div>', unsafe_allow_html=True)
 
     with eq2:
-        st.markdown('<div class="eq-panel"><div class="eq-label">Radiation-Equilibrium Wall Temperature</div>', unsafe_allow_html=True)
-        st.latex(r"T_{wall} = \min\!\left[\left(\frac{q_{total}}{\varepsilon\,\sigma_{SB}}\right)^{1/4},\; T_{amb}\!\left(1 + r\frac{\gamma-1}{2}M^2\right)\right], \quad r=0.85")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        st.markdown('<div class="eq-panel" style="margin-top:0.5rem"><div class="eq-label">Structural Requirement (Material-Specific Thermal Stress)</div>', unsafe_allow_html=True)
-        st.latex(r"\sigma_{req} = \underbrace{(\sigma_{inertial} + q_{dyn})\times 1.5}_{\sigma_{combined}} + E_{mat}\,\alpha_{mat}\,\Delta T")
+        st.markdown('<div class="eq-panel"><div class="eq-label">Required stress (material-specific thermal term)</div>', unsafe_allow_html=True)
+        st.latex(
+            r"\sigma_{req} = \underbrace{1.5\,(\sigma_{inertial} + q_{dyn})}_{\sigma_{combined}}"
+            r" + k_{relief}\,E_{mat}\,\alpha_{mat}\,\Delta T, \quad k_{relief} = 0.4"
+        )
         st.markdown('</div>', unsafe_allow_html=True)
 
 

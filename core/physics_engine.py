@@ -43,7 +43,7 @@ REAL_GAS_T_STAG_THRESHOLD_K = 3000.0
 # because it is calibrated for hypersonic flow; the cap prevents unphysical T_wall
 # values (e.g. 860 K at M=1.8 where the true recovery temperature is ~336 K).
 RECOVERY_FACTOR = 0.85             # turbulent flat-plate recovery factor
-STRUCTURAL_SAFETY_FACTOR = 1.5    # MIL-HDBK-5
+STRUCTURAL_SAFETY_FACTOR = 1.5    # ultimate factor of safety, 14 CFR / CS 25.303
 E_REF_MPA = 200_000.0             # 200 GPa reference Young's modulus
 ALPHA_REF = 12.0e-6               # reference CTE (1/K)
 # Thermal expansion relief factor — aerospace structures mitigate thermal stress

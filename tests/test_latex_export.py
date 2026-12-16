@@ -66,6 +66,21 @@ class TestStructuralSigmaReqGating(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # TestPropulsionLabels — Fixes 4 + 7
 # ---------------------------------------------------------------------------
+class TestSafetyFactorAttribution(unittest.TestCase):
+    """The 1.5 ultimate factor of safety comes from the airworthiness rules
+    (14 CFR / CS 25.303). MIL-HDBK-5 (now MMPDS) supplies material
+    allowables, not the factor of safety."""
+
+    def test_report_cites_25_303(self):
+        tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
+        self.assertIn("25.303", tex)
+
+    def test_report_body_does_not_credit_mil_hdbk_5(self):
+        tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
+        body = tex.split(r"\begin{thebibliography}")[0]
+        self.assertNotIn("MIL-HDBK-5", body)
+
+
 class TestPropulsionLabels(unittest.TestCase):
     """§6 labels reference an energy budget, not mission fuel estimates."""
 

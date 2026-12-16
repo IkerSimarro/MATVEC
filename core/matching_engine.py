@@ -1,17 +1,25 @@
 """
-MATVEC Matching Engine — Step 3
-Applies a three-stage filter+ranking pipeline to the 56-entry materials database
-given a PhysicsResult from the physics engine.
+MATVEC matching engine: screen and rank every material in the database
+against one flight envelope (a PhysicsResult from physics_engine).
 
-Pipeline:
-  Stage 1: Regime filter — discard materials not rated for the flight regime
-  Stage 2: Thermal filter — service_temp_air_K and oxidation_max_temp_K vs T_wall
-  Stage 3: Structural filter — temperature-adjusted strength vs sigma_tensile_required
+Pipeline (match_materials):
+  1. Candidate filters: flight-regime rating, vehicle-category exclusions,
+     density ceiling (mass-critical categories). When the vehicle needs an
+     ablative / TPS layer (T_wall >= 1200 K, or reentry / hypersonic
+     aircraft), TPS materials are admitted as coatings.
+  2. Per-material checks (_evaluate_material):
+       thermal    — service / oxidation ceiling vs nominal and worst-case T_wall
+       structural — strength at temperature vs a material-specific required
+                    stress (mechanical load x 1.5 + restrained thermal stress)
+       transient  — for flights shorter than 300 s, the peak back-face
+                    temperature from a 1D conduction solve replaces T_wall
+       creep      — Larson-Miller rupture stress at (T, design lifetime)
+  3. With an ablative layer, metals are re-checked as the substructure
+     under it, at an assumed soak temperature.
+  4. Partition into viable / marginal / not_viable / regime_rejected and a
+     separate tps_coatings list, then rank (see match_materials).
 
-Output: MatchResult with viable / marginal / not_viable / regime_rejected lists,
-all ranked by composite score. Feeds directly into the Step 4 Streamlit UI.
-
-Dependencies: materials_db, physics_engine (project modules); dataclasses (stdlib).
+Dependencies: materials_db, physics_engine, creep, transient_heat.
 """
 
 __version__ = "1.0.0"
@@ -700,7 +708,15 @@ def match_materials(
     through ``core/api.run_session`` to opt into lifecycle screening.
 
     Returns a MatchResult with four partitioned lists (viable, marginal,
-    not_viable, regime_rejected), each sorted by composite score descending.
+    not_viable, regime_rejected) plus tps_coatings. Ordering:
+
+      viable / marginal — deprioritised candidates last; otherwise lightest
+          first for mass-critical categories (aircraft, hypersonic_aircraft,
+          hypersonic_missile) and least over-designed first (smallest
+          adequate score) for the rest.
+      not_viable — nearest miss first (score descending).
+      tps_coatings — viable before marginal before not_viable, then
+          largest thermal margin first.
     """
     # Defensive clamp: zero / negative lifetime is physically meaningless
     # but we'd rather return a sensible "single-flight" result than
