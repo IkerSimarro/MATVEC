@@ -1509,3 +1509,48 @@ class TestCreepStage(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ---------------------------------------------------------------------------
+# Transient check uses the envelope's nose radius and emissivity
+# ---------------------------------------------------------------------------
+def _transient_backface(material, mach, alt_km, R_n, epsilon, duration_s, thickness_m):
+    """Peak back-face temperature match_materials records for one material."""
+    physics = run_analysis(mach, alt_km, 50.0, R_n, peak_g_load=5.0,
+                           flight_duration_s=duration_s, wall_emissivity=epsilon)
+    r = match_materials(physics, vehicle_category="general",
+                        panel_thickness_m=thickness_m)
+    c = next(c for c in r.viable + r.marginal + r.not_viable
+             if c.material.name == material and c.evaluation_mode == "direct")
+    assert c.transient_status == "applied", c.transient_status
+    return c.transient_peak_backface_K
+
+
+class TestTransientUsesEnvelopeInputs(unittest.TestCase):
+    """Flights shorter than 300 s are checked with the 1D transient
+    solver. Its heat flux depends on the nose radius (Sutton-Graves
+    q ~ 1/sqrt(R_n)) and its surface cooling on the emissivity, so both
+    must come from the envelope. They used to be fixed at 0.30 m and
+    0.85 whatever the user entered."""
+
+    def test_uses_the_envelope_nose_radius_and_emissivity(self):
+        from core.materials_db import MATERIALS_DB
+        from core.transient_heat import integrate_panel
+        al = next(m for m in MATERIALS_DB if m.name == "7075-T6")
+        expected = integrate_panel(
+            al, 0.003, R_n_m=0.05, wall_emissivity=0.60,
+            flight_duration_s=25.0, fallback_mach=2.0, fallback_alt_km=9.0,
+        ).peak_backface_K
+        got = _transient_backface("7075-T6", 2.0, 9.0, 0.05, 0.60, 25.0, 0.003)
+        self.assertAlmostEqual(got, expected, places=6)
+
+    def test_smaller_nose_radius_heats_the_panel_more(self):
+        sharp = _transient_backface("7075-T6", 2.0, 9.0, 0.02, 0.85, 25.0, 0.003)
+        blunt = _transient_backface("7075-T6", 2.0, 9.0, 0.30, 0.85, 25.0, 0.003)
+        self.assertGreater(sharp, blunt + 20.0)
+
+    def test_lower_emissivity_heats_the_panel_more(self):
+        # Niobium C-103: a refractory alloy that is screened at Mach 6.
+        low = _transient_backface("Niobium C-103", 6.0, 30.0, 0.10, 0.30, 120.0, 0.002)
+        high = _transient_backface("Niobium C-103", 6.0, 30.0, 0.10, 0.85, 120.0, 0.002)
+        self.assertGreater(low, high + 50.0)

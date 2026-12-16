@@ -91,7 +91,7 @@ A custom envelope with a short lifetime (≤1,000 h, including the default 1.0 h
 
 In addition to creep, the matching engine runs a **1D transient heat solver** when the flight is short enough that the airframe never reaches thermal equilibrium with its surroundings (`flight_duration_s < 300 s`). The solver integrates the heat equation through the panel thickness with a convective + radiative surface boundary condition and an insulated back face (worst-case internal soak), reporting the peak back-face temperature reached during the flight.
 
-- **Collegiate Sounding Rocket** (25 s, 3 mm panel) → transient solver fires. Peak back-face temperature over the 25-s burn-coast is about 30–75 °C (304–347 K), depending on the material, versus the static T_wall recovery temperature of 113 °C. Aluminum and CFRP recommendations are physically defensible.
+- **Collegiate Sounding Rocket** (25 s, 3 mm panel) → transient solver fires. Peak back-face temperature over the 25-s burn-coast is about 78–104 °C (352–378 K), depending on the material, versus the static T_wall recovery temperature of 113 °C. Aluminum and CFRP recommendations are physically defensible.
 - **SR-71 and Concorde** (5,400 s and 10,800 s) → transient solver does **not** fire — sustained-flight envelopes reach equilibrium with the recovery temperature, and the static T_wall check is the correct screening anyway.
 
 Custom envelopes with `flight_duration_s` below 300 s, or with an explicit `flight_profile` time-series, trigger the transient solver. The page shows a "Transient screening active" banner and a "Soak (K)" column in the materials table; the PDF report grows a "Transient Heat / Soak Evaluation" section. For sustained flights, none of these are surfaced.

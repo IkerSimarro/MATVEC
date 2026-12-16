@@ -395,10 +395,8 @@ def _evaluate_material(
                 material=material,
                 panel_thickness_m=float(panel_thickness_m),
                 flight_profile=flight_profile,
-                R_n_m=float(physics.thermal.R_n_m) if hasattr(
-                    physics.thermal, "R_n_m"
-                ) else 0.30,
-                wall_emissivity=0.85,
+                R_n_m=float(physics.nose_radius_m),
+                wall_emissivity=float(physics.wall_emissivity),
                 flight_duration_s=flight_duration,
                 fallback_mach=float(physics.peak_mach),
                 fallback_alt_km=float(physics.atmosphere.altitude_km),
