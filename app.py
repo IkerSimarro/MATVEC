@@ -1451,8 +1451,8 @@ def _render_setup_tab() -> dict:
                 help=(
                     "Predicted leading-edge / nose-tip wall temperature. "
                     "M < 5: turbulent flat-plate recovery temperature. "
-                    "M ≥ 5: Sutton-Graves convective + Tauber-Sutton radiative "
-                    "heat flux balanced by surface re-radiation."
+                    "M ≥ 5: Sutton-Graves convective heat flux balanced by "
+                    "surface re-radiation."
                 ),
             )
         with m3:
@@ -1943,9 +1943,7 @@ def _show_physics(physics, vehicle_category: str = "general") -> None:
         else:
             # Sutton-Graves model (M >= 5)
             uncertainty_pct = "±20%"
-            body += _card_row("Total heat flux",        f"{th.q_total_Wm2 / 1e6:.4f}",                    "MW/m²")
-            body += _card_row("↳ Convective (SG)",      f"{th.q_conv_Wm2 / 1e6:.4f}",                     "MW/m²")
-            body += _card_row("↳ Radiative (TS)",       f"{th.q_rad_Wm2 / 1e6:.4f}",                      "MW/m²")
+            body += _card_row("Convective heat flux",   f"{th.q_conv_Wm2 / 1e6:.4f}",                     "MW/m²")
             body += _card_row("T_wall range",           f"{th.T_wall_min_K:.0f} – {th.T_wall_max_K:.0f}", f"K  ({uncertainty_pct})")
             body += _card_row("Total stagnation temp",  f"{th.T_stag_K:.0f}",                              "K")
             body += _card_row("Sea-level worst case",   f"{th.T_wall_sealevel_K:.0f}",                     "K")
@@ -2073,10 +2071,6 @@ def _show_equations() -> None:
     with eq1:
         st.markdown('<div class="eq-panel"><div class="eq-label">Sutton-Graves Convective Heating (ρ kg/m³, R_n m, V m/s → q W/m²)</div>', unsafe_allow_html=True)
         st.latex(r"q_{conv} = C \sqrt{\frac{\rho}{R_n}}\,V^3, \quad C = 1.7415 \times 10^{-4}")
-        st.markdown('</div>', unsafe_allow_html=True)
-
-        st.markdown('<div class="eq-panel" style="margin-top:0.5rem"><div class="eq-label">Tauber-Sutton Radiative Heating (V > 6 km/s, V in km/s → q in W/m²)</div>', unsafe_allow_html=True)
-        st.latex(r"q_{rad} = C_r\,\rho^{1.072}\,V^{3.5}\,R_n, \quad C_r = 4.736 \times 10^{-4} \times 10^4")
         st.markdown('</div>', unsafe_allow_html=True)
 
     with eq2:

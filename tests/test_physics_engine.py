@@ -9,12 +9,35 @@ import unittest
 from core.physics_engine import (
     _isa_atmosphere,
     _sutton_graves,
-    _tauber_sutton_rad,
     _radiation_equilibrium_wall_temperature,
     _classify_regime,
     run_analysis,
     SIGMA_SB,
 )
+
+
+# ---------------------------------------------------------------------------
+# Hypersonic heating is convective only
+# ---------------------------------------------------------------------------
+class TestHypersonicHeating(unittest.TestCase):
+    """At M >= 5 the wall heat flux is Sutton-Graves convective heating
+    alone. Radiative heating is neglected: Tauber & Sutton (1991) show it
+    becomes significant only above ~10 km/s, beyond MATVEC's input range."""
+
+    def test_heat_flux_is_convective_only(self):
+        t = run_analysis(22.0, 70.0, 5560.0, 4.69).thermal
+        self.assertEqual(t.q_total_Wm2, t.q_conv_Wm2)
+
+    def test_thermal_results_have_no_radiative_field(self):
+        t = run_analysis(22.0, 70.0, 5560.0, 4.69).thermal
+        self.assertFalse(hasattr(t, "q_rad_Wm2"))
+
+    def test_apollo_and_shuttle_wall_temperatures_unchanged(self):
+        # Recorded before the radiative term (< 1 W/m^2 here) was removed.
+        apollo = run_analysis(22.0, 70.0, 5560.0, 4.69).thermal.T_wall_K
+        shuttle = run_analysis(25.0, 80.0, 78000.0, 0.3).thermal.T_wall_K
+        self.assertAlmostEqual(apollo, 1410.1997, delta=0.01)
+        self.assertAlmostEqual(shuttle, 1735.6381, delta=0.01)
 
 
 # ---------------------------------------------------------------------------
@@ -419,7 +442,7 @@ class TestOutputCompleteness(unittest.TestCase):
     def test_thermal_fields(self):
         t = self.r.thermal
         float_fields = [
-            "velocity_ms", "q_conv_Wm2", "q_rad_Wm2", "q_total_Wm2",
+            "velocity_ms", "q_conv_Wm2", "q_total_Wm2",
             "T_wall_K", "T_wall_min_K", "T_wall_max_K",
             "T_stag_K", "T_ambient_K",
             "q_total_sealevel_Wm2", "T_wall_sealevel_K",

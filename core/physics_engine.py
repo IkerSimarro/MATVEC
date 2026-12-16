@@ -22,11 +22,10 @@ SIGMA_SB = 5.670374419e-8 # W/(m²·K⁴)
 # Sutton-Graves convective heating constant (SI, V in m/s, q in W/m²)
 C_SUTTON_GRAVES = 1.7415e-4
 
-# Tauber-Sutton radiative heating (V in km/s, q in W/cm²; multiply by 1e4 → W/m²)
-C_TAUBER_RAD = 4.736e-4
-A_TAUBER_RAD = 1.072
-B_TAUBER_RAD = 3.5
-V_RAD_THRESHOLD = 6000.0  # m/s
+# Shock-layer radiative heating is neglected. Tauber & Sutton (1991) show it
+# becomes significant only above ~10 km/s (lunar-return speeds); MATVEC's
+# input range (M <= 25-30 at <= 86 km) stays below ~8.5 km/s, where it is
+# orders of magnitude smaller than the convective term.
 
 SUTTON_GRAVES_UNCERTAINTY = 0.20   # ±20%
 RECOVERY_TEMP_UNCERTAINTY = 0.15   # ±15% for recovery temperature model (M < 5)
@@ -138,8 +137,7 @@ class AtmosphericConditions:
 class ThermalResults:
     velocity_ms: float
     q_conv_Wm2: float
-    q_rad_Wm2: float            # 0.0 if V < 6000 m/s, or 0.0 when uses_recovery_model=True
-    q_total_Wm2: float
+    q_total_Wm2: float          # = q_conv_Wm2 (radiative heating neglected); 0.0 when uses_recovery_model=True
     T_wall_K: float             # recovery temperature (M<5) or radiation-equilibrium (M≥5)
     T_wall_min_K: float         # lower bound: −15% (recovery) or −20% (SG)
     T_wall_max_K: float         # upper bound: +15% (recovery) or +20% (SG)
@@ -227,20 +225,6 @@ def _sutton_graves(rho: float, V: float, R_n: float) -> float:
     return C_SUTTON_GRAVES * math.sqrt(rho / R_n) * V ** 3
 
 
-def _tauber_sutton_rad(rho: float, V: float, R_n: float) -> float:
-    """
-    Tauber-Sutton radiative heat flux [W/m²].
-    Returns 0.0 if V < V_RAD_THRESHOLD (6000 m/s).
-    V must be in m/s; internally converted to km/s per Tauber & Sutton (1991).
-    The published constant C = 4.736e-4 produces q in W/cm²; multiply by 1e4.
-    """
-    if V < V_RAD_THRESHOLD or R_n <= 0.0:
-        return 0.0
-    V_kms = V / 1000.0
-    q_Wcm2 = C_TAUBER_RAD * (rho ** A_TAUBER_RAD) * (V_kms ** B_TAUBER_RAD) * R_n
-    return q_Wcm2 * 1e4  # W/cm² → W/m²
-
-
 def _radiation_equilibrium_wall_temperature(q: float, epsilon: float) -> float:
     """Radiation-equilibrium wall temperature [K]. Returns 0.0 if q ≤ 0."""
     if q <= 0.0 or epsilon <= 0.0:
@@ -289,7 +273,6 @@ def _compute_thermal(
         T_wall_min = T_wall * (1.0 - RECOVERY_TEMP_UNCERTAINTY)
         T_wall_max = T_wall * (1.0 + RECOVERY_TEMP_UNCERTAINTY)
         q_conv = 0.0
-        q_rad  = 0.0
         q_total = 0.0
         T_wall_SG_raw = 0.0   # sentinel — SG not computed in this branch
         q_total_sl = 0.0
@@ -301,12 +284,11 @@ def _compute_thermal(
         uses_recovery = True
 
     else:
-        # --- Sutton-Graves + Tauber-Sutton Model (M >= 5) ---
+        # --- Sutton-Graves Model (M >= 5) ---
         # SG convective correlation is valid for hypersonic stagnation-point heating.
         # No recovery cap needed — SG is the appropriate model in this regime.
         q_conv = _sutton_graves(rho, V, R_n)
-        q_rad  = _tauber_sutton_rad(rho, V, R_n)
-        q_total = q_conv + q_rad
+        q_total = q_conv
 
         T_wall_SG_raw = _radiation_equilibrium_wall_temperature(q_total, epsilon)
         T_wall     = T_wall_SG_raw
@@ -319,9 +301,7 @@ def _compute_thermal(
 
         # Sea-level worst case (same velocity, sea-level density)
         T_sl, P_sl, rho_sl = _isa_atmosphere(0.0)
-        q_conv_sl  = _sutton_graves(rho_sl, V, R_n)
-        q_rad_sl   = _tauber_sutton_rad(rho_sl, V, R_n)
-        q_total_sl = q_conv_sl + q_rad_sl
+        q_total_sl = _sutton_graves(rho_sl, V, R_n)
         T_wall_sl  = _radiation_equilibrium_wall_temperature(q_total_sl, epsilon)
 
         uses_recovery = False
@@ -329,7 +309,6 @@ def _compute_thermal(
     return ThermalResults(
         velocity_ms=V,
         q_conv_Wm2=q_conv,
-        q_rad_Wm2=q_rad,
         q_total_Wm2=q_total,
         T_wall_K=T_wall,
         T_wall_min_K=T_wall_min,
@@ -477,8 +456,8 @@ def envelope_summary(
     """Compute a small set of envelope-derived quantities for the UI.
 
     Pure read-only — calls ``_isa_atmosphere`` and (for M ≥ 5) the same
-    Sutton-Graves convective + Tauber-Sutton radiative + radiation-
-    equilibrium chain that ``run_analysis`` uses. Numbers are
+    Sutton-Graves convective + radiation-equilibrium chain that
+    ``run_analysis`` uses. Numbers are
     guaranteed consistent with the full pipeline.
 
     Used by the Streamlit form's right-hand "Computed" panel to give
@@ -530,16 +509,14 @@ def envelope_summary(
 
     # M < 5 → recovery temperature is the realistic wall T (the run_analysis
     # branch). M ≥ 5 → recovery formula explodes (T_amb * 83 at M=22 = 18,000 K
-    # which is non-physical); switch to Sutton-Graves convective + Tauber-
-    # Sutton radiative + radiation-equilibrium, same as run_analysis's
-    # hypersonic branch. R_n and epsilon now matter — caller passes them.
+    # which is non-physical); switch to Sutton-Graves convective heating +
+    # radiation equilibrium, same as run_analysis's hypersonic branch. R_n and epsilon now matter — caller passes them.
     if m < 5.0:
         T_wall = T_rec
         T_wall_model = "recovery"
     else:
         q_conv = _sutton_graves(rho, V, R_n)
-        q_rad  = _tauber_sutton_rad(rho, V, R_n)
-        T_wall = _radiation_equilibrium_wall_temperature(q_conv + q_rad, eps)
+        T_wall = _radiation_equilibrium_wall_temperature(q_conv, eps)
         T_wall_model = "sutton_graves"
 
     return {

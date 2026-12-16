@@ -111,7 +111,7 @@ class TestThermalDisclaimerRewrite(unittest.TestCase):
         # And mentions the Sutton-Graves branch positively (model selection,
         # not 'not applicable')
         self.assertIn("Sutton-Graves", tex)
-        self.assertIn("Tauber-Sutton", tex)
+        self.assertIn("radiative heating is neglected", tex)
 
     def test_m_lt_5_disclaimer_uses_model_selection_framing(self):
         """The disclaimer should frame model choice as a selection rule."""

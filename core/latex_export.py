@@ -519,7 +519,7 @@ def _sec_thermal(physics) -> str:
     # injected a hot-section temperature (thermal_source ==
     # "turbine_inlet_override") we replace the Sutton-Graves / recovery
     # derivation entirely with a short framing paragraph and a compact
-    # results table that omits q_conv, q_rad, epsilon (those are computed
+    # results table that omits q_conv and epsilon (those are computed
     # from the aerodynamic stub for back-compat but carry no information
     # in this branch).
     thermal_source = getattr(th, "thermal_source", "aerodynamic")
@@ -562,7 +562,8 @@ def _sec_thermal(physics) -> str:
             r"\textbf{Model scope.} "
             r"MATVEC selects the thermal model by Mach number: adiabatic wall (recovery) "
             r"temperature for sustained flight at $M < 5$, and Sutton-Graves convective "
-            r"heating with the Tauber-Sutton radiative addition for $M \geq 5$. "
+            r"heating for $M \geq 5$ (radiative heating is neglected; it becomes "
+            r"significant only above about 10\,km/s \cite{tauber1989}). "
             r"This envelope is in the recovery regime --- $T_{\text{wall}}$ is computed "
             r"directly from the recovery formula with a turbulent recovery factor of "
             r"$r = 0.85$. Each correlation is applied within its calibrated range. "
@@ -602,7 +603,7 @@ def _sec_thermal(physics) -> str:
         ]
 
     else:
-        # --- Sutton-Graves + Tauber-Sutton Model (M >= 5) ---
+        # --- Sutton-Graves Model (M >= 5) ---
         lines += [
             r"\textbf{Model scope and limitations.} "
             r"The heating calculation below uses the Sutton-Graves convective correlation, "
@@ -636,22 +637,13 @@ def _sec_thermal(physics) -> str:
              r"Source: Sutton \& Graves (1971) \cite{sutton1971}."),
         ]
 
-        # 2. Radiative heating
-        lines.append(r"\subsection{Radiative Heating}")
-        if th.q_rad_Wm2 > 0:
-            lines += [
-                r"Radiative heating is significant at this velocity. "
-                r"Tauber-Sutton correlation \cite{tauber1989}:",
-                r"\begin{align}",
-                r"q_{\text{rad}} &= C_{\text{rad}}\, \rho^{1.22}\, R_n^{0.5}\, V^{3.5} \\",
-                f"&= {_fmt_sci(th.q_rad_Wm2, 4)}\\;\\text{{W/m}}^2",
-                r"\end{align}",
-            ]
-        else:
-            lines.append(
-                f"Radiative heating negligible at "
-                f"$V = {th.velocity_ms:.0f}$\\,m/s $< 6000$\\,m/s."
-            )
+        # 2. Radiative heating is neglected below ~10 km/s
+        lines.append(
+            r"Shock-layer radiative heating is neglected: it becomes significant only "
+            r"above about 10\,km/s \cite{tauber1989}, and here "
+            f"$V = {th.velocity_ms:.0f}$\\,m/s. "
+            r"Hence $q_{\text{total}} = q_{\text{conv}}$."
+        )
 
         # 3. Radiation-equilibrium wall temperature
         lines += [
@@ -676,8 +668,6 @@ def _sec_thermal(physics) -> str:
             _t_stag_row(th),
             (r"$q_{\text{conv}}$",
              f"{_fmt_sci(th.q_conv_Wm2, 3)}\\,W/m$^2$"),
-            (r"$q_{\text{rad}}$",
-             f"{_fmt_sci(th.q_rad_Wm2, 3)}\\,W/m$^2$"),
             (r"$q_{\text{total}}$",
              f"{_fmt_sci(th.q_total_Wm2, 3)}\\,W/m$^2$"),
             (r"$T_{\text{wall}}$, sea-level worst case",
@@ -2165,7 +2155,8 @@ def _sec_methodology(physics) -> str:
             r"correlation (NASA TR-R-376 \cite{sutton1971}), building on the Detra-Hidalgo framework. "
             r"Valid for hypersonic blunt-body stagnation-point heating; accuracy $\pm20\%$ for "
             r"$M \geq 5$. "
-            r"Tauber-Sutton radiative heating \cite{tauber1989} is added for $V \geq 6000$\,m/s. "
+            r"Shock-layer radiative heating is neglected (significant only above about "
+            r"10\,km/s \cite{tauber1989}). "
             r"Wall temperature is the radiation-equilibrium value $T_{\text{wall}} = "
             r"(q_{\text{total}} / \varepsilon\sigma_{SB})^{1/4}$.",
         ])
