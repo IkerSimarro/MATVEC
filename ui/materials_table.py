@@ -203,7 +203,8 @@ def show_materials(
         st.info(
             f"**Lifecycle screening active.** Design lifetime "
             f"{design_lifetime_hours:,.0f} h: the Creep column is the "
-            f"Larson–Miller check at the wall temperature for that long."
+            f"Larson–Miller rupture check for that long, at the "
+            f"temperature each material is checked at."
         )
     show_soak = any(c.transient_status == "applied" for c in evaluated)
     if show_soak:
@@ -262,8 +263,7 @@ def show_materials(
                    "table above. Largest thermal margin first.")
         st.dataframe(heat_shield_frame(result.tps_coatings),
                      hide_index=True, width="stretch",
-                     column_config={"Thermal margin (K)":
-                                    st.column_config.NumberColumn(format="%+d")})
+                     column_config=_COLUMN_CONFIG)
 
     by_label = {_material_name(c): c for c in rows}
     pick = st.selectbox("Why this verdict?", list(by_label), key="explain_material")

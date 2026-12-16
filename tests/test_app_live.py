@@ -341,6 +341,9 @@ class TestCreepBannerLive(unittest.TestCase):
         at = _run_default()
         self.assertEqual(list(at.exception), [])
         self.assertIn("Lifecycle screening active", self._info(at))
+        # Creep runs at each material's checked temperature (T_eval),
+        # which is the soak temperature under a heat shield.
+        self.assertIn("temperature each material is checked at", self._info(at))
 
     def test_concorde_preset_shows_creep_banner(self):
         at = _run_with_bundled_example("Concorde")
