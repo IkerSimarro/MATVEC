@@ -26,6 +26,8 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from core.api import run_session                  # noqa: E402
+from core.matching_engine import MaterialCandidate  # noqa: E402
+from core.physics_engine import ThermalResults    # noqa: E402
 from core.session import SessionSchema            # noqa: E402
 
 VALIDATION_MD = _PROJECT_ROOT / "VALIDATION.md"
@@ -220,6 +222,11 @@ class CaseResult:
     # first) and the checks it failed, so the report explains the miss.
     nearest_miss: str | None = None
     nearest_miss_failed_checks: tuple[str, ...] = ()
+    # The candidate behind matched_material (or nearest_miss), and the
+    # envelope's thermal results, so the README figure plots exactly
+    # what this table reports.
+    candidate: MaterialCandidate | None = None
+    thermal: ThermalResults | None = None
 
 
 def evaluate_case(case: ValidationCase) -> CaseResult:
@@ -254,6 +261,7 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
     matched_rank: int | None = None
     matched_status: str | None = None
     matched_mode: str | None = None
+    matched_candidate = None
 
     # Preference order: viable → tps (with T_marg > 0) → marginal.
     # First pass: viable.
@@ -262,7 +270,8 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
             matched_material = candidate
             matched_rank = viable_names.index(candidate) + 1
             matched_status = "viable"
-            matched_mode = viable_list[matched_rank - 1][1].evaluation_mode
+            matched_candidate = viable_list[matched_rank - 1][1]
+            matched_mode = matched_candidate.evaluation_mode
             break
     # Second pass: TPS bucket, but only accept positive-thermal-margin
     # entries (negative margin = "this TPS material can't survive here
@@ -274,6 +283,7 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
                     matched_material = candidate
                     matched_rank = idx + 1
                     matched_status = "tps"
+                    matched_candidate = c
                     matched_mode = c.evaluation_mode
                     break
             if matched_material is not None:
@@ -285,7 +295,8 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
                 matched_material = candidate
                 matched_rank = marginal_names.index(candidate) + 1
                 matched_status = "marginal"
-                matched_mode = marginal_list[matched_rank - 1][1].evaluation_mode
+                matched_candidate = marginal_list[matched_rank - 1][1]
+                matched_mode = matched_candidate.evaluation_mode
                 break
 
     nearest_miss: str | None = None
@@ -295,6 +306,7 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
             if c.material.name in case.expected_materials:
                 nearest_miss = c.material.name
                 nearest_miss_failed_checks = _failed_checks(c)
+                matched_candidate = c
                 break
 
     return CaseResult(
@@ -312,6 +324,8 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
         ],
         nearest_miss=nearest_miss,
         nearest_miss_failed_checks=nearest_miss_failed_checks,
+        candidate=matched_candidate,
+        thermal=result.physics.thermal,
     )
 
 
