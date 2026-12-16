@@ -18,23 +18,22 @@ piecewise-linear (LMP, rupture_stress_MPa) interpolation table; this
 module looks up the rupture stress at the queried (T, t) point and
 reports a margin against the required stress.
 
-Outputs match the conventions in ``matching_engine.py``: a four-stage
-status string (``pass`` / ``marginal`` / ``fail`` / ``unknown`` /
-``not_applicable``) plus a margin fraction for the score function.
+Outputs follow the conventions in ``matching_engine.py``: a status
+string (``pass`` / ``marginal`` / ``fail`` / ``unknown`` /
+``not_applicable``) plus a margin fraction.
 
-Cross-cutting rules
--------------------
+Rules
+-----
 
-* **No physics-engine modifications.** This module consumes
-  ``MaterialEntry`` directly; it does not touch the rest of the
-  pipeline; ``matching_engine.py`` calls it for every candidate.
-* **Margin convention matches the structural stage.** A material is
-  "pass" only when ``creep_margin_fraction >= CREEP_MARGIN_FRACTION``
-  (0.20, mirroring ``MARGINAL_STRUCTURAL_FRACTION``).
-* **Audience: small-rocket / university / startup.** Edge cases are
-  flagged in plain English on the ``CreepEvaluation.notes`` field so
-  a non-creep-specialist reading the report knows what was extrapolated
-  vs. interpolated.
+* **Reads MaterialEntry only.** It does not call the physics engine;
+  ``matching_engine.py`` calls ``evaluate_creep`` for every candidate.
+* **Same margin convention as the structural check.** A material is
+  "pass" only when ``margin_fraction >= CREEP_MARGIN_FRACTION`` (0.20,
+  the same value as ``MARGINAL_STRUCTURAL_FRACTION``).
+* **Assumption:** the material sits at one constant temperature for
+  the whole design lifetime (no load or temperature history).
+* Extrapolation beyond a material's curve is flagged in plain English
+  in ``CreepEvaluation.notes``.
 
 References
 ----------
@@ -108,14 +107,30 @@ class CreepEvaluation:
 # ---------------------------------------------------------------------------
 
 def larson_miller_parameter(T_K: float, t_hours: float, C: float) -> float:
-    """Compute LMP = T * (C + log10(t)).
+    """Larson-Miller parameter LMP = T * (C + log10(t)).
 
-    T is in kelvin; t is in hours (must be > 0); C is the
-    material-specific Larson-Miller constant.
+    Parameters
+    ----------
+    T_K : float
+        Temperature [K], > 0.
+    t_hours : float
+        Time at temperature [h], > 0.
+    C : float
+        Material's Larson-Miller constant [-] (about 13-25).
 
-    Raises ``ValueError`` for non-positive temperatures or times — both
-    are physical impossibilities that should fail loudly rather than
-    silently produce log10(0) = -inf.
+    Returns
+    -------
+    float
+        LMP [K, with t in hours].
+
+    Raises
+    ------
+    ValueError
+        If T_K or t_hours is not positive (log10(0) would be -inf).
+
+    References
+    ----------
+    Larson, F. R., Miller, J., Trans. ASME 74, 765-775 (1952).
     """
     if T_K <= 0.0:
         raise ValueError(f"T_K must be > 0, got {T_K}")
@@ -129,14 +144,28 @@ def creep_rupture_strength_MPa(
     T_K: float,
     t_hours: float,
 ) -> tuple[float | None, bool]:
-    """Look up the rupture stress for ``material`` at (T, t).
+    """Rupture stress of ``material`` after ``t_hours`` at ``T_K``.
 
-    Returns ``(stress_MPa, extrapolated)`` where ``extrapolated`` is
-    ``True`` when the queried LMP fell outside the curve range and a
-    log-stress linear extrapolation was used.
+    Computes LMP with the material's C, then reads stress from its
+    (LMP, stress) table: linear interpolation inside the table; the
+    first point's stress below it (cooler / shorter exposure); linear
+    extrapolation of log10(stress) from the last two points above it.
 
-    Returns ``(None, False)`` for materials with status ``"unknown"``
-    or ``"not_applicable"`` (no curve to query).
+    Parameters
+    ----------
+    material : MaterialEntry
+        Needs ``larson_miller_C`` and ``lmp_curve``.
+    T_K : float
+        Temperature [K].
+    t_hours : float
+        Time at temperature [h].
+
+    Returns
+    -------
+    (float or None, bool)
+        Rupture stress [MPa] and whether it was extrapolated beyond the
+        table. ``(None, False)`` when the material has no curve
+        (status ``"unknown"`` or ``"not_applicable"``).
     """
     if material.creep_data_status in ("unknown", "not_applicable"):
         return (None, False)
@@ -186,8 +215,27 @@ def evaluate_creep(
     t_hours: float,
     sigma_required_MPa: float,
 ) -> CreepEvaluation:
-    """Full creep verdict for a material at a (T, t, sigma_required) point.
+    """Creep verdict for one material at one (T, t, sigma_required) point.
 
+    Parameters
+    ----------
+    material : MaterialEntry
+        Material to check.
+    T_K : float
+        Temperature held for the whole lifetime [K].
+    t_hours : float
+        Design lifetime [h], > 0.
+    sigma_required_MPa : float
+        Required stress for this material [MPa] (from matching_engine).
+
+    Returns
+    -------
+    CreepEvaluation
+        Status, rupture stress, margin = (sigma_rupture - sigma_req) /
+        sigma_req, the LMP value, data source and notes.
+
+    Notes
+    -----
     Decision tree:
 
     1. ``t_hours <= 0`` → raises ``ValueError``. Caller should clamp

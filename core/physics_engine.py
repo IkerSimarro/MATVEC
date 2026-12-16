@@ -1,9 +1,43 @@
 """
 MATVEC physics engine.
-Computes aerodynamic heating, structural loads, propulsion energy and EM
-signature for a given flight envelope. Output feeds the matching engine.
 
-stdlib only: math, dataclasses
+Turns one flight envelope (Mach, altitude, mass, g-load, nose radius,
+emissivity) into the two numbers the matching engine screens materials
+against: a wall temperature with an uncertainty band, and a required
+tensile stress. It also reports propulsion-energy and IR-signature
+figures; those are context only and do not affect the screening.
+
+Models (SI units throughout)
+----------------------------
+Atmosphere
+    ISA, 7 layers, 0-86 km; altitude is clamped to that range.
+Wall temperature, M < 5
+    Recovery (adiabatic-wall) temperature
+    T_w = T_inf * (1 + r * (gamma - 1) / 2 * M**2), r = 0.85 (turbulent).
+    Band: T_w * (1 +/- 0.15).
+Wall temperature, M >= 5
+    Sutton-Graves stagnation-point convective heat flux
+    q = 1.7415e-4 * sqrt(rho / R_n) * V**3                  [W/m^2]
+    and a wall in radiative equilibrium, T_w = (q / (eps * sigma))**0.25.
+    Band: T_w evaluated at q * (1 +/- 0.20). Shock-layer radiation is
+    neglected (it matters above about 10 km/s).
+Required stress
+    sigma_req = 1.5 * (m * g0 * n / (pi * (L/2)**2) + q_inf)
+                + 0.4 * E * alpha * (T_w - T_inf)               [MPa]
+    computed here with a steel reference (E = 200 GPa,
+    alpha = 12e-6 1/K); matching_engine recomputes the thermal term with
+    each material's own E and alpha.
+
+References
+----------
+Anderson, J. D., *Hypersonic and High-Temperature Gas Dynamics*, 2nd ed.,
+    AIAA, 2006 (recovery temperature).
+Sutton, K., Graves, R. A., "A General Stagnation-Point Convective-Heating
+    Equation for Arbitrary Gas Mixtures", NASA TR R-376, 1971.
+ICAO Doc 7488/3, *Manual of the ICAO Standard Atmosphere*, 1993.
+14 CFR 25.303 / CS 25.303 (ultimate factor of safety 1.5).
+
+Standard library only (math, dataclasses).
 """
 
 __version__ = "1.0.0"
@@ -38,10 +72,10 @@ RECOVERY_TEMP_UNCERTAINTY = 0.15   # ±15% for recovery temperature model (M < 5
 # Mach 20 vs. measured ~5,500 K). We flag values above this threshold so the
 # report can disclose the limitation rather than silently presenting nonsense.
 REAL_GAS_T_STAG_THRESHOLD_K = 3000.0
-# Recovery temperature cap: wall temperature cannot physically exceed the adiabatic
-# wall temperature (recovery temperature). Sutton-Graves overestimates for M < ~5
-# because it is calibrated for hypersonic flow; the cap prevents unphysical T_wall
-# values (e.g. 860 K at M=1.8 where the true recovery temperature is ~336 K).
+# Below Mach 5 the wall is taken at the recovery temperature. Sutton-Graves is
+# not used there: it is calibrated for hypersonic stagnation-point flow and
+# overestimates at low Mach (862 K vs. a 336 K recovery temperature at M 1.8,
+# 12 km, R_n = 0.3 m).
 RECOVERY_FACTOR = 0.85             # turbulent flat-plate recovery factor
 STRUCTURAL_SAFETY_FACTOR = 1.5    # ultimate factor of safety, 14 CFR / CS 25.303
 E_REF_MPA = 200_000.0             # 200 GPa reference Young's modulus
@@ -137,6 +171,7 @@ def speed_of_sound_ms(altitude_km: float) -> float:
 # ---------------------------------------------------------------------------
 @dataclass
 class AtmosphericConditions:
+    """ISA state at the analysis altitude (K, Pa, kg/m^3)."""
     altitude_km: float
     temperature_K: float
     pressure_Pa: float
@@ -145,6 +180,8 @@ class AtmosphericConditions:
 
 @dataclass
 class ThermalResults:
+    """Wall-temperature model output. Temperatures in K, heat fluxes in W/m^2,
+    velocity in m/s."""
     velocity_ms: float
     q_conv_Wm2: float
     q_total_Wm2: float          # = q_conv_Wm2 (radiative heating neglected); 0.0 when uses_recovery_model=True
@@ -173,6 +210,8 @@ class ThermalResults:
 
 @dataclass
 class StructuralResults:
+    """Load model output for the steel reference material. Force in N,
+    pressure in Pa, area in m^2, stresses in MPa, length in m."""
     F_inertial_N: float
     q_dyn_Pa: float
     A_ref_m2: float
@@ -185,6 +224,7 @@ class StructuralResults:
 
 @dataclass
 class PropulsionResults:
+    """Energy context figures (J, W, kg). Not used in the screening."""
     KE_J: float
     P_peak_W: float
     E_total_J: float
@@ -194,6 +234,7 @@ class PropulsionResults:
 
 @dataclass
 class EMResults:
+    """IR-signature context figures. Not used in the screening."""
     P_rad_W: float
     lambda_peak_um: float
     emission_band: str          # "near-IR" / "mid-wave IR" / "long-wave IR" / "far-IR"
@@ -205,6 +246,7 @@ class EMResults:
 
 @dataclass
 class PhysicsResult:
+    """Everything run_analysis computes for one envelope."""
     # Inputs echoed back
     peak_mach: float
     cruise_altitude_km: float
@@ -229,14 +271,22 @@ class PhysicsResult:
 # ---------------------------------------------------------------------------
 
 def _sutton_graves(rho: float, V: float, R_n: float) -> float:
-    """Sutton-Graves convective heat flux [W/m²]. Returns 0 if V=0."""
+    """Sutton-Graves stagnation-point heat flux q = C sqrt(rho/R_n) V^3 [W/m^2].
+
+    rho in kg/m^3, V in m/s, R_n in m, C = 1.7415e-4 (air, SI). Returns 0
+    for V <= 0 or R_n <= 0.
+    """
     if V <= 0.0 or R_n <= 0.0:
         return 0.0
     return C_SUTTON_GRAVES * math.sqrt(rho / R_n) * V ** 3
 
 
 def _radiation_equilibrium_wall_temperature(q: float, epsilon: float) -> float:
-    """Radiation-equilibrium wall temperature [K]. Returns 0.0 if q ≤ 0."""
+    """Wall temperature at which emission balances the incoming flux [K].
+
+    eps * sigma * T^4 = q  =>  T = (q / (eps * sigma))^(1/4). Conduction
+    into the structure is neglected (upper bound). Returns 0.0 if q <= 0.
+    """
     if q <= 0.0 or epsilon <= 0.0:
         return 0.0
     return (q / (epsilon * SIGMA_SB)) ** 0.25
@@ -249,6 +299,15 @@ def _compute_thermal(
     epsilon: float,
     atm: AtmosphericConditions,
 ) -> ThermalResults:
+    """Wall temperature, its band and context flags for one condition.
+
+    M < 5: recovery temperature with RECOVERY_FACTOR, band
+    T_w * (1 +/- RECOVERY_TEMP_UNCERTAINTY).
+    M >= 5: Sutton-Graves heat flux and radiative equilibrium, band from
+    q * (1 +/- SUTTON_GRAVES_UNCERTAINTY).
+    Also returns the stagnation temperature (context only), the same-Mach
+    sea-level wall temperature and plasma-sheath flags.
+    """
     T_amb = atm.temperature_K
     rho = atm.density_kgm3
     V = mach * math.sqrt(GAMMA_AIR * R_AIR * T_amb)
@@ -336,7 +395,10 @@ def _compute_thermal(
 
 
 def _estimate_characteristic_length(mass_kg: float) -> float:
-    """Estimate vehicle length from mass assuming cylindrical body with ref density."""
+    """Vehicle length L [m] from mass, as a solid cylinder with diameter = L.
+
+    m = RHO_VEHICLE_REF * (pi/4) * L^3  =>  L = (4 m / (pi * rho_ref))^(1/3).
+    """
     vol = mass_kg / RHO_VEHICLE_REF
     return (vol / (math.pi / 4.0)) ** (1.0 / 3.0)
 
@@ -350,6 +412,16 @@ def _compute_structural(
     T_ambient_K: float,
     L: float,
 ) -> StructuralResults:
+    """Required tensile stress for the steel reference material [MPa].
+
+    sigma_inertial    = m * g0 * n / A_ref, with A_ref = pi * (L/2)^2
+    sigma_combined    = 1.5 * (sigma_inertial + q_inf), q_inf = 0.5 rho V^2
+    sigma_thermal_ref = 0.4 * E_ref * alpha_ref * max(0, T_w - T_inf)
+    sigma_required    = sigma_combined + sigma_thermal_ref
+
+    The load is spread over a disc of diameter L, so sigma_inertial is
+    small and the thermal term usually dominates (README, Limitations).
+    """
     A_ref = math.pi * (L / 2.0) ** 2
     F_inertial = mass * g_load * G0
     q_dyn = 0.5 * rho_cruise * V ** 2
@@ -517,10 +589,10 @@ def envelope_summary(
     T_stag = T_amb * (1.0 + (GAMMA_AIR - 1.0) / 2.0 * m * m)
     T_rec = T_amb * (1.0 + RECOVERY_FACTOR * (GAMMA_AIR - 1.0) / 2.0 * m * m)
 
-    # M < 5 → recovery temperature is the realistic wall T (the run_analysis
-    # branch). M ≥ 5 → recovery formula explodes (T_amb * 83 at M=22 = 18,000 K
-    # which is non-physical); switch to Sutton-Graves convective heating +
-    # radiation equilibrium, same as run_analysis's hypersonic branch. R_n and epsilon now matter — caller passes them.
+    # Same model switch as _compute_thermal: recovery temperature below
+    # Mach 5, Sutton-Graves + radiative equilibrium at Mach 5 and above
+    # (where the recovery formula gives non-physical values, e.g.
+    # about 18,000 K at Mach 22 and 20 km).
     if m < 5.0:
         T_wall = T_rec
         T_wall_model = "recovery"
@@ -558,23 +630,43 @@ def run_analysis(
     flight_duration_s: float = 600.0,
     wall_emissivity: float = 0.85,
 ) -> PhysicsResult:
-    """
-    Run the full MATVEC physics analysis for the given flight envelope.
+    """Run the physics model for one flight envelope.
 
     Parameters
     ----------
-    peak_mach              : Peak flight Mach number
-    cruise_altitude_km     : Cruise altitude in kilometres
-    vehicle_mass_kg        : Vehicle mass in kg
-    nose_radius_m          : Nose/leading-edge radius in metres
-    peak_g_load            : Peak structural load factor (default 1 G)
-    characteristic_length_m: Vehicle body length; estimated from mass if None
-    flight_duration_s      : Mission duration in seconds (default 10 min)
-    wall_emissivity        : Wall thermal emissivity (default 0.85)
+    peak_mach : float
+        Peak Mach number. Velocity is V = M * a(altitude), with the ISA
+        speed of sound.
+    cruise_altitude_km : float
+        Altitude for the atmosphere [km], clamped to 0-86 km.
+    vehicle_mass_kg : float
+        Vehicle mass [kg].
+    nose_radius_m : float
+        Nose / leading-edge radius R_n [m]. Used for the Sutton-Graves
+        heat flux (M >= 5) and the IR-signature area.
+    peak_g_load : float, default 1.0
+        Peak load factor n [-].
+    characteristic_length_m : float or None, default None
+        Vehicle length L [m]. If None it is estimated from mass
+        (see ``_estimate_characteristic_length``).
+    flight_duration_s : float, default 600.0
+        Flight duration [s]. Scales the propulsion-energy figure and is
+        passed on so the matching engine can run the transient check for
+        flights shorter than 300 s.
+    wall_emissivity : float, default 0.85
+        Wall emissivity eps [-], used for radiative equilibrium (M >= 5)
+        and the IR signature.
 
     Returns
     -------
-    PhysicsResult with atmosphere, thermal, structural, propulsion, EM sub-results
+    PhysicsResult
+        The inputs, plus atmosphere, thermal, structural, propulsion and
+        EM sub-results, the flight regime and any input warnings.
+
+    Notes
+    -----
+    The equations are listed in the module docstring. One peak
+    condition is evaluated; there is no trajectory integration.
     """
     # --- atmosphere at cruise altitude ---
     T_K, P_Pa, rho = _isa_atmosphere(cruise_altitude_km)
