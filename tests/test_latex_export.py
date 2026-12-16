@@ -245,9 +245,9 @@ class TestTurbineLatexBranches(unittest.TestCase):
     """Turbine category + hot-section override rewrites §4 and §6."""
 
     def _tex_turbine(self):
-        from app import _apply_turbine_override
+        from core.api import apply_turbine_override
         physics = _run(0.5, 0.0, 50.0, 0.05, g_load=1.0)
-        physics = _apply_turbine_override(physics, 1400.0)
+        physics = apply_turbine_override(physics, 1400.0)
         match = match_materials(physics, vehicle_category="turbine")
         tex, _aux = generate_tex_source(physics, match, system_label="Turbine HPT")
         return tex
@@ -363,10 +363,10 @@ class TestComponentZonesSection(unittest.TestCase):
     def test_section_renders_for_turbine_with_hot_section_override(self):
         """Even with the turbine_inlet_override branch active in §4, the
         component-zone section must render with the turbine zones."""
-        from app import _apply_turbine_override
+        from core.api import apply_turbine_override
         from core.component_zones import CATEGORY_ZONES
         physics = _run(0.5, 0.0, 50.0, 0.05, g_load=1.0)
-        physics = _apply_turbine_override(physics, 1400.0)
+        physics = apply_turbine_override(physics, 1400.0)
         match = match_materials(physics, vehicle_category="turbine")
         tex, _aux = generate_tex_source(physics, match, system_label="Turbine HPT")
         self.assertIn(r"\label{sec:component_zones}", tex)

@@ -122,6 +122,16 @@ def _isa_atmosphere(altitude_km: float) -> tuple:
     return _isa_atmosphere(86.0)
 
 
+def speed_of_sound_ms(altitude_km: float) -> float:
+    """ISA speed of sound (m/s) at ``altitude_km``, a = sqrt(gamma R T).
+
+    The same value the thermal model uses to turn Mach into velocity;
+    the UI uses it to convert between km/h and Mach.
+    """
+    T, _, _ = _isa_atmosphere(altitude_km)
+    return math.sqrt(GAMMA_AIR * R_AIR * T)
+
+
 # ---------------------------------------------------------------------------
 # Output dataclasses
 # ---------------------------------------------------------------------------

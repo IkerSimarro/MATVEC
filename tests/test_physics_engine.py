@@ -12,6 +12,7 @@ from core.physics_engine import (
     _radiation_equilibrium_wall_temperature,
     _classify_regime,
     run_analysis,
+    speed_of_sound_ms,
     SIGMA_SB,
 )
 
@@ -102,6 +103,21 @@ class TestISAAtmosphere(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # 2. Sutton-Graves Heat Flux
 # ---------------------------------------------------------------------------
+class TestSpeedOfSound(unittest.TestCase):
+    """The UI converts km/h to Mach with this helper, so it must agree
+    with the velocity the physics computes from Mach."""
+
+    def test_sea_level_value(self):
+        self.assertAlmostEqual(speed_of_sound_ms(0.0), 340.29, delta=0.01)
+
+    def test_matches_the_velocity_used_by_the_thermal_model(self):
+        for alt_km in (0.0, 11.0, 25.0, 50.0, 80.0):
+            with self.subTest(alt_km=alt_km):
+                r = run_analysis(3.0, alt_km, 1000.0, 0.1)
+                self.assertAlmostEqual(
+                    3.0 * speed_of_sound_ms(alt_km), r.thermal.velocity_ms, places=6)
+
+
 class TestSuttonGravesHeatFlux(unittest.TestCase):
     """Unit tests for the _sutton_graves scaling law."""
 

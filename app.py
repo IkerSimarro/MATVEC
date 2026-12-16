@@ -5,14 +5,17 @@ Step 4 Streamlit UI: professional scientific instrument aesthetic.
 Run: streamlit run app.py
 """
 
-import math
 import re
 import datetime
 from pathlib import Path
 import streamlit as st
 
-from core.matching_engine import match_materials, TPS_UNLOCK_TEMP_K
-from core.physics_engine import run_analysis, envelope_summary
+from core.matching_engine import TPS_UNLOCK_TEMP_K
+from core.physics_engine import (
+    STRUCTURAL_SAFETY_FACTOR,
+    envelope_summary,
+    speed_of_sound_ms,
+)
 from core.category_inference import infer_category
 from core.latex_export import generate_report, generate_tex_source
 from core.pareto import compute_pareto
@@ -21,7 +24,7 @@ from core.surrogate import find_nearest_candidates
 # can reuse them without importing Streamlit. app.py is a thin UI shell
 # that builds a SessionSchema from widget state and renders whatever
 # run_session() returns.
-from core.api import run_session, apply_turbine_override as _apply_turbine_override  # noqa: F401
+from core.api import run_session
 from core.session import (
     SessionSchema,
     session_to_json,
@@ -46,14 +49,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
-# ---------------------------------------------------------------------------
-# Constants matching physics_engine.py
-# ---------------------------------------------------------------------------
-_GAMMA = 1.4
-_R_AIR = 287.05
-_RECOVERY_FACTOR = 0.85
-_SAFETY_FACTOR = 1.5   # ultimate factor of safety, 14 CFR / CS 25.303
 
 # NOTE: the in-source EXAMPLES dict, _PRESET_NOTES dict, and image-binding
 # (VEHICLE_IMG_LOCAL/URL) maps were removed when the preset dropdown was
@@ -119,12 +114,6 @@ def _make_slug(label: str) -> str:
     s = re.sub(r"[^a-z0-9\-]", "", s)
     s = re.sub(r"-+", "-", s).strip("-")
     return s or "analysis"
-
-
-# ``_apply_turbine_override`` is imported from core.api near the top of
-# this file — keeping the symbol available under the old name so the
-# existing ``from app import _apply_turbine_override`` callsites in
-# test_latex_export.py and test_matching_engine.py keep working.
 
 
 # ---------------------------------------------------------------------------
@@ -500,29 +489,6 @@ details summary {
 }
 </style>
 """
-
-
-# ---------------------------------------------------------------------------
-# ISA speed-of-sound helper (for km/h ↔ Mach display only)
-# ---------------------------------------------------------------------------
-
-def _isa_speed_of_sound_ms(alt_km: float) -> float:
-    """Speed of sound from ISA standard atmosphere (m/s), matching physics_engine layers."""
-    if alt_km <= 11.0:
-        T = 288.15 - 6.5 * alt_km
-    elif alt_km <= 20.0:
-        T = 216.65
-    elif alt_km <= 32.0:
-        T = 216.65 + 1.0 * (alt_km - 20.0)
-    elif alt_km <= 47.0:
-        T = 228.65 + 2.8 * (alt_km - 32.0)
-    elif alt_km <= 51.0:
-        T = 270.65
-    elif alt_km <= 71.0:
-        T = 270.65 - 2.8 * (alt_km - 51.0)
-    else:
-        T = max(214.65 - 2.0 * (alt_km - 71.0), 186.0)
-    return math.sqrt(_GAMMA * _R_AIR * T)
 
 
 # ---------------------------------------------------------------------------
@@ -1007,7 +973,7 @@ def _session_to_pending_state(session: SessionSchema) -> dict:
     if st.session_state.get("vel_mode", "Mach") == "Mach":
         pending["mach"] = float(session.mach)
     else:
-        a_ms = _isa_speed_of_sound_ms(float(session.alt_km))
+        a_ms = speed_of_sound_ms(float(session.alt_km))
         pending["speed_kmh"] = float(session.mach) * a_ms * 3.6
 
     hot_K = session.options.get("hot_section_temp_K")
@@ -1491,7 +1457,7 @@ def _render_setup_tab() -> dict:
             min_value=0.0, max_value=86.0, step=0.5, format="%.1f",
             key="alt_km",
         )
-        a_ms = _isa_speed_of_sound_ms(alt_km)
+        a_ms = speed_of_sound_ms(alt_km)
         if vel_mode == "Mach":
             mach = st.number_input(
                 "MACH NUMBER",
@@ -2026,7 +1992,7 @@ def _show_physics(physics, vehicle_category: str = "general") -> None:
         body = ""
         body += _card_row("1. Inertial stress",  f"{struct.sigma_inertial_MPa:.1f}", "MPa  (raw)")
         body += _card_row("2. Dynamic pressure", f"{q_dyn_contrib:.2f}",            "MPa  (raw, q_dyn / A_ref)")
-        body += _card_row(f"  × safety factor",  f"× {_SAFETY_FACTOR}  →  {struct.sigma_combined_MPa:.1f}", "MPa")
+        body += _card_row(f"  × safety factor",  f"× {STRUCTURAL_SAFETY_FACTOR}  →  {struct.sigma_combined_MPa:.1f}", "MPa")
         body += _card_row("3. Thermal ref (σ_th)", f"{struct.sigma_thermal_ref_MPa:.1f}", "MPa  (E=200 GPa, α=12e-6)")
         body += _card_row("Dynamic pressure",    f"{struct.q_dyn_Pa / 1000:.2f}",   "kPa")
         st.markdown(

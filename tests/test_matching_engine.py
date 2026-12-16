@@ -1111,10 +1111,10 @@ class TestTurbinePreset(unittest.TestCase):
     HOT_SECTION_K = 1400.0
 
     def _make_physics(self, override=True):
-        from app import _apply_turbine_override
+        from core.api import apply_turbine_override
         physics = _run(0.5, 0.0, 50.0, 0.05, g_load=1.0)
         if override:
-            physics = _apply_turbine_override(physics, self.HOT_SECTION_K)
+            physics = apply_turbine_override(physics, self.HOT_SECTION_K)
         return physics
 
     def test_override_sets_T_wall_exactly(self):
