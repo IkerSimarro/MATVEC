@@ -31,7 +31,7 @@ _APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
-import app  # noqa: E402
+from ui.export import show_export  # noqa: E402
 from ui.state import PRESETS_DIR  # noqa: E402
 from core.session import json_to_session  # noqa: E402
 
@@ -550,27 +550,27 @@ class TestExportPlumbsPhase7Kwargs(unittest.TestCase):
 
     def test_show_export_signature_accepts_phase7_kwargs(self):
         import inspect
-        sig = inspect.signature(app._show_export)
+        sig = inspect.signature(show_export)
         self.assertIn("design_lifetime_hours", sig.parameters)
         self.assertIn("panel_thickness_m", sig.parameters)
 
     def test_main_passes_phase7_kwargs_to_show_export(self):
         """Static check: main() must pass design_lifetime_hours and
-        panel_thickness_m into _show_export. Without this the PDF
+        panel_thickness_m into show_export. Without this the PDF
         export silently uses the function-signature defaults."""
         from pathlib import Path
         src = Path(_APP_PATH).read_text(encoding="utf-8")
-        # Skip the "def _show_export(" line and find the call site.
+        # Skip any "def show_export(" line and find the call site.
         idx = 0
         while True:
-            idx = src.find("_show_export(", idx)
+            idx = src.find("show_export(", idx)
             if idx == -1:
-                self.fail("Could not find _show_export(...) call site")
+                self.fail("Could not find show_export(...) call site")
             # Look at the text just before the match: a "def " preface
             # marks the function definition, anything else is a call.
             prefix_start = max(0, idx - 4)
             if src[prefix_start:idx] == "def ":
-                idx += len("_show_export(")
+                idx += len("show_export(")
                 continue
             # Walk forward to the matching close-paren.
             depth = 0
