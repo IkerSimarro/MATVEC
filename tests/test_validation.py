@@ -76,9 +76,16 @@ class TestHistoricalValidation(unittest.TestCase):
         # LI-900, AETB-8, or PICA.
         self._assert_strong_match(4)
 
-    def test_cfm56_single_crystal_nickel(self):
-        # CFM56-class HPT blade: viable hit on CMSX-4 / PWA 1484 etc.
-        self._assert_strong_match(5)
+    def test_cfm56_is_an_honest_miss(self):
+        # CFM56-class HPT blade: MATVEC does NOT reproduce the historical
+        # choice. CMSX-4's 1255 K database ceiling is below the 1400 K
+        # metal temperature, and MATVEC does not model film cooling or
+        # thermal-barrier coatings. The report must say which check
+        # rejected the historical alloy instead of hiding the miss.
+        result = evaluate_case(VALIDATION_CASES[5])
+        self.assertIsNone(result.matched_material)
+        self.assertEqual(result.nearest_miss, "CMSX-4")
+        self.assertIn("thermal", result.nearest_miss_failed_checks)
 
 
 class TestValidationCoverage(unittest.TestCase):

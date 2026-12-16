@@ -87,9 +87,9 @@ For each historical vehicle:
 | Concorde | M2.04 / 18 km / 78,000 kg | 2xxx-series Aluminum (Al 2618 not in DB) | `2219-T87` | #10 of 13 (marginal) | ⚠ | Owen, *Concorde and the Americans* (1997); Aérospatiale-BAe materials reports |
 | Apollo Command Module | M22 / 70 km / 5,560 kg | Avcoat ablator (or PICA-class equivalent) | `AVCOAT` | #1 of 10 (TPS) | ✓ | NASA SP-368, *Biomedical Results of Apollo*; NASA TM-X-2069 |
 | Space Shuttle Orbiter | M25 / 80 km / 78,000 kg | RCC + LI-900 (TPS) over Al 2024 substrate | `RCC` | #7 of 10 (TPS) | ✓ | NASA SP-2010-3408, *Wings in Orbit*; NASA TM-2011-216154 |
-| CFM56-class HPT blade | M0.5 / 0 km / 50 kg | Single-crystal nickel (CMSX-4 or Rene N5) | `CMSX-4` | #39 of 42 | ✓ | Cohen/Rogers/Saravanamuttoo, *Gas Turbine Theory* 6e Ch. 7; *ASM Specialty Handbook: Heat-Resistant Materials* |
+| CFM56-class HPT blade | M0.5 / 0 km / 50 kg | Single-crystal nickel (CMSX-4 or Rene N5) | `CMSX-4` fails thermal, structural, creep | — | ✗ | Cohen/Rogers/Saravanamuttoo, *Gas Turbine Theory* 6e Ch. 7; *ASM Specialty Handbook: Heat-Resistant Materials* |
 
-**Summary:** 5 of 6 vehicles match the historical material choice in the viable list (3) or the TPS bucket with positive thermal margin (2). 1 additional match(es) found in the marginal list. Acceptance criterion (≥4 of 6 strong matches — viable or TPS): **PASS**.
+**Summary:** 4 of 6 vehicles match the historical material choice in the viable list (2) or the TPS bucket with positive thermal margin (2). 1 additional match(es) found in the marginal list. Acceptance criterion (≥4 of 6 strong matches — viable or TPS): **PASS**.
 
 
 ### Top-5 viable materials per vehicle (for context)
@@ -129,10 +129,6 @@ For each historical vehicle:
 
 **CFM56-class HPT blade** — Single-crystal nickel (CMSX-4 or Rene N5)
   1. C/SiC CMC
-  2. Ti-3Al-2.5V
-  3. 4340 Steel
-  4. 300M
-  5. AF1410
 
 <!-- VALIDATION_TABLE_END -->
 
@@ -258,25 +254,34 @@ superalloys are an over-spec, not a wrong-family answer.
 
 ### CFM56-class HPT blade
 
-Match in viable list at rank #39. The turbine override sets T_wall to
-the hot-section gas temperature (1400 K) and the matching engine's
-turbine-category exclusions correctly ban aluminum and polymer
-composites; what survives are nickel superalloys, refractory metals,
-and CMCs. CMSX-4, the historical single-crystal nickel for CFM56-class
-HPT blades, lands at #39 of 43 viable materials.
+**Miss.** MATVEC does not reproduce the historical choice. Evaluated
+directly at the 1400 K hot-section metal temperature, CMSX-4 fails all
+three checks:
 
-The deep ranking is the score function again: at 1400 K the highest-
-melting refractories (Tungsten, Niobium C-103) and CMCs (C/SiC, SiC/SiC)
-have larger thermal margins than nickel single-crystals, so they
-outscore CMSX-4 even though no real engine uses tungsten airfoils
-(too dense, too brittle, oxidises catastrophically above ~600 °C).
-The viability call is correct — CMSX-4 *is* survivable at this
-envelope, which is exactly what the historical record says — but the
-ranking is once again margin-greedy in a way that doesn't reflect the
-multi-objective trade real turbine designers solve. The Pareto and
-density-penalised ranking views in the UI handle this better than the
-raw score does; the raw score is the conservative-feasibility filter,
-not the design-recommendation engine.
+- **Thermal:** its database ceiling is 1255 K, below 1400 K.
+- **Structural:** the required stress is 729 MPa against a derated
+  strength of 198 MPa. Almost all of that requirement is the
+  restrained thermal-stress term (0.4·E·α·ΔT with ΔT ≈ 1110 K), not
+  centrifugal load, which MATVEC does not model.
+- **Creep:** Larson-Miller rupture stress at 1400 K × 25,000 h is
+  37 MPa.
+
+The only material left in the viable list is C/SiC CMC.
+
+Real HPT blades survive this environment through film cooling and a
+thermal-barrier coating, which keep the alloy itself below its
+limit, and their dominant stress is centrifugal rather than
+restrained thermal expansion. MATVEC models none of these, so this
+row marks the edge of what the tool can say: it is an airframe
+screening tool, not a turbine-blade one.
+
+Until December 2026 this row showed a ✓ for CMSX-4. That came from a
+bug: any wall temperature above 1200 K switched on the "metal under
+an ablative heat shield" second pass, including for the turbine
+category, which has no heat shield. The metals were then checked at
+an assumed 400 K soak, where almost anything passes (4340 steel and
+Ti-3Al-2.5V were listed as viable turbine-blade materials). The
+turbine category now never enters that mode.
 
 ## Reproducing this document
 Run `python scripts/run_validation.py` from the project root. The script

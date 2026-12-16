@@ -1161,6 +1161,31 @@ class TestTurbinePreset(unittest.TestCase):
             delta=1.0,
         )
 
+    # A turbine blade has no ablative heat shield, so the "metal under an
+    # ablator" second pass and the TPS-coating list must stay off even
+    # though the hot-section temperature is above TPS_UNLOCK_TEMP_K.
+
+    def test_turbine_has_no_substrate_candidates(self):
+        r = match_materials(self._make_physics(override=True), vehicle_category="turbine")
+        substrate = [
+            c.material.name for c in r.viable + r.marginal + r.not_viable
+            if c.evaluation_mode == "substrate"
+        ]
+        self.assertEqual(substrate, [])
+
+    def test_turbine_has_no_tps_coatings(self):
+        r = match_materials(self._make_physics(override=True), vehicle_category="turbine")
+        self.assertEqual([c.material.name for c in r.tps_coatings], [])
+
+    def test_turbine_cmsx4_fails_thermal_at_1400K(self):
+        # CMSX-4's database ceiling is 1255 K, below the 1400 K metal
+        # temperature, so evaluated directly it must fail the thermal check.
+        r = match_materials(self._make_physics(override=True), vehicle_category="turbine")
+        cmsx4 = [c for c in r.not_viable if c.material.name == "CMSX-4"]
+        self.assertEqual(len(cmsx4), 1)
+        self.assertEqual(cmsx4[0].thermal_status, "fail")
+        self.assertNotIn("CMSX-4", [c.material.name for c in r.viable + r.marginal])
+
 
 # ---------------------------------------------------------------------------
 # TestGeneralStructurePreset — Fix 10 preset sanity check
@@ -1272,25 +1297,24 @@ class TestCreepStage(unittest.TestCase):
             "Concorde's 100 C wall temperature.",
         )
 
-    def test_turbine_long_lifetime_keeps_cmsx4(self):
-        """CFM56-class turbine at 25,000 h * 1400 K must keep
-        CMSX-4 viable — it is the canonical commercial single-crystal
-        nickel for this exact duty cycle."""
+    def test_turbine_long_lifetime_evaluates_cmsx4_creep(self):
+        """At 25,000 h * 1400 K the creep stage must return a real
+        Larson-Miller verdict for CMSX-4, not skip it.
+
+        Whether CMSX-4 is *viable* there is a separate question, pinned
+        in TestTurbinePreset: it is not, because its 1255 K database
+        ceiling is below 1400 K. MATVEC does not model film cooling or
+        thermal-barrier coatings, which is how real blades survive."""
         physics = self._turbine_physics()
         result = match_materials(
             physics, vehicle_category="turbine",
             design_lifetime_hours=25000.0,
         )
-        viable_or_marginal = (
-            [c.material.name for c in result.viable]
-            + [c.material.name for c in result.marginal]
-        )
-        self.assertIn(
-            "CMSX-4", viable_or_marginal,
-            f"CMSX-4 should survive 25,000 h at 1400 K (it's "
-            f"specifically designed for this). Viable+marginal: "
-            f"{viable_or_marginal[:10]}",
-        )
+        everything = result.viable + result.marginal + result.not_viable
+        cmsx4 = [c for c in everything if c.material.name == "CMSX-4"]
+        self.assertEqual(len(cmsx4), 1)
+        self.assertIn(cmsx4[0].creep_status, {"pass", "marginal", "fail"})
+        self.assertIsNotNone(cmsx4[0].creep_rupture_stress_MPa)
 
     def test_creep_status_populated_on_every_candidate(self):
         physics = run_analysis(0.3, 5.0, 500.0, 0.5, peak_g_load=2.0)

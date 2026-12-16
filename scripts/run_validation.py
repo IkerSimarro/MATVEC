@@ -210,6 +210,11 @@ class CaseResult:
     matched_rank: int | None          # 1-indexed rank within its bucket
     matched_status: str | None        # "viable" / "marginal" / "tps" / None
     top_5_viable: list[str]
+    # When nothing matched: the expected material that came closest
+    # (first found in the not-viable list, which is ordered nearest miss
+    # first) and the checks it failed, so the report explains the miss.
+    nearest_miss: str | None = None
+    nearest_miss_failed_checks: tuple[str, ...] = ()
 
 
 def evaluate_case(case: ValidationCase) -> CaseResult:
@@ -274,6 +279,15 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
                 matched_status = "marginal"
                 break
 
+    nearest_miss: str | None = None
+    nearest_miss_failed_checks: tuple[str, ...] = ()
+    if matched_material is None:
+        for c in match.not_viable:
+            if c.material.name in case.expected_materials:
+                nearest_miss = c.material.name
+                nearest_miss_failed_checks = _failed_checks(c)
+                break
+
     return CaseResult(
         case=case,
         viable_count=len(match.viable),
@@ -283,7 +297,19 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
         matched_rank=matched_rank,
         matched_status=matched_status,
         top_5_viable=viable_names[:5],
+        nearest_miss=nearest_miss,
+        nearest_miss_failed_checks=nearest_miss_failed_checks,
     )
+
+
+def _failed_checks(candidate) -> tuple[str, ...]:
+    """Names of the screening checks a candidate failed, in pipeline order."""
+    statuses = (
+        ("thermal", candidate.thermal_status),
+        ("structural", candidate.structural_status),
+        ("creep", candidate.creep_status),
+    )
+    return tuple(name for name, status in statuses if status == "fail")
 
 
 def render_table(results: list[CaseResult]) -> str:
@@ -313,6 +339,13 @@ def render_table(results: list[CaseResult]) -> str:
             else:  # marginal
                 rank_label = f"#{r.matched_rank} of {r.marginal_count} (marginal)"
                 status_label = "⚠"
+        elif r.nearest_miss is not None:
+            match_label = (
+                f"`{r.nearest_miss}` fails "
+                f"{', '.join(r.nearest_miss_failed_checks) or 'screening'}"
+            )
+            rank_label = "—"
+            status_label = "✗"
         else:
             match_label = "—"
             rank_label = "—"

@@ -706,13 +706,19 @@ def match_materials(
         design_lifetime_hours = 1.0
 
     regime = physics.flight_regime
+    excluded_mat_categories = _get_category_exclusions(vehicle_category, physics)
 
-    # Master physics-driven flag: is the vehicle hot enough to require an
-    # external ablative coating?  Reentry and hypersonic_aircraft (legacy)
-    # categories also force this on for backward compatibility.
+    # Is the vehicle hot enough to need an external ablative / TPS layer?
+    # Reentry and hypersonic_aircraft always are. A category that excludes
+    # TPS outright (turbine) never is: a turbine blade has no heat shield,
+    # so neither the TPS-coating list nor the "metal under the ablator"
+    # second pass applies to it, however hot the hot section runs.
     ablative_unlock_active = (
-        physics.thermal.T_wall_K >= TPS_UNLOCK_TEMP_K
-        or vehicle_category in ("reentry", "hypersonic_aircraft")
+        (
+            physics.thermal.T_wall_K >= TPS_UNLOCK_TEMP_K
+            or vehicle_category in ("reentry", "hypersonic_aircraft")
+        )
+        and "tps" not in excluded_mat_categories
     )
 
     # Stage 1a — regime filter
@@ -721,7 +727,6 @@ def match_materials(
     regime_rejected = [m for m in MATERIALS_DB if m.name not in regime_candidate_names]
 
     # Stage 1b — category applicability filter
-    excluded_mat_categories = _get_category_exclusions(vehicle_category, physics)
     category_excluded = [m for m in regime_candidates if m.category in excluded_mat_categories]
     regime_candidates  = [m for m in regime_candidates if m.category not in excluded_mat_categories]
     regime_rejected    = regime_rejected + category_excluded
