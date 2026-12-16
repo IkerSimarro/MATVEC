@@ -13,7 +13,6 @@ to pass incorrect data.
 import math
 import unittest
 
-import core.materials_db as db
 from core.materials_db import (
     MATERIALS_DB,
     VALID_CATEGORIES,

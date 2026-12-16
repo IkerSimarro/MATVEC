@@ -2,7 +2,6 @@
 Tests for core/creep.py — Larson-Miller creep evaluation.
 """
 
-import math
 import unittest
 
 from core.materials_db import MATERIALS_DB

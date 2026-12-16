@@ -54,9 +54,8 @@ Cross-cutting design notes
 """
 
 import dataclasses
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from .physics_engine import PhysicsResult, ThermalResults, StructuralResults
 from .matching_engine import match_materials, MatchResult
 
 

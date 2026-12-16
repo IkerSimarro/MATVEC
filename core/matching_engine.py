@@ -35,7 +35,6 @@ from .materials_db import (
 )
 from .physics_engine import PhysicsResult, E_REF_MPA, ALPHA_REF, THERMAL_RELIEF_FACTOR
 from .creep import (
-    CREEP_MARGIN_FRACTION,
     evaluate_creep,
 )
 from .transient_heat import integrate_panel

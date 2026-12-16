@@ -254,7 +254,6 @@ def _generate_trade_offs(
     # Sort by f1 (weight) ascending
     order = np.argsort(front_objectives[:, 0])
     sorted_cands = [front_candidates[i] for i in order]
-    sorted_objs = front_objectives[order]
 
     descriptions: list[str] = []
     for k in range(len(sorted_cands) - 1):

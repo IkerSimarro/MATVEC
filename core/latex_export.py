@@ -17,9 +17,6 @@ from .physics_engine import (
     SIGMA_SB,
     G0,
     R_AIR,
-    RECOVERY_FACTOR,
-    GAMMA_AIR,
-    STRUCTURAL_SAFETY_FACTOR,
 )
 from .matching_engine import (
     MatchResult,

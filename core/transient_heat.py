@@ -71,8 +71,8 @@ scheme.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
-from typing import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Sequence
 
 from .materials_db import MaterialEntry
 from .physics_engine import (

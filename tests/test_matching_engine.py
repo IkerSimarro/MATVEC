@@ -5,12 +5,11 @@ stdlib unittest only. Run: python -m unittest test_matching_engine.py -v
 
 import unittest
 
-from core.materials_db import MATERIALS_DB, get_materials_by_regime, get_strength_at_temperature
+from core.materials_db import MATERIALS_DB, get_strength_at_temperature
 from core.physics_engine import run_analysis
 from core.matching_engine import (
     match_materials,
     MARGINAL_STRUCTURAL_FRACTION,
-    MaterialCandidate,
     MatchResult,
 )
 
@@ -65,7 +64,6 @@ class TestRegimeFilter(unittest.TestCase):
         # Hypersonic run: polymer composites don't list "hypersonic"
         r = match_materials(_run(9.6, 33.5, 1400.0, 0.05, g_load=5.0))
         rejected_names = {m.name for m in r.regime_rejected}
-        evaluated_names = {c.material.name for c in _all_evaluated(r)}
         coating_names = {c.material.name for c in r.tps_coatings}
         for m in MATERIALS_DB:
             if "hypersonic" not in m.applicable_regimes:
@@ -1361,13 +1359,7 @@ class TestCreepStage(unittest.TestCase):
             physics, vehicle_category="general",
             design_lifetime_hours=10.0,
         )
-        # Look for any candidate with creep_status="unknown" in the
-        # viable list — at this low envelope plenty of refractory /
-        # cobalt / niche-aluminum entries should still survive.
-        unknown_in_viable = [
-            c for c in result.viable if c.creep_status == "unknown"
-        ]
-        # Not strict — depends on the database. The invariant is that
+        # The invariant is that
         # NO unknown-creep candidate ends up in not_viable purely
         # because of the unknown flag (would need a separate flag to
         # distinguish, which the API explicitly doesn't do — unknown

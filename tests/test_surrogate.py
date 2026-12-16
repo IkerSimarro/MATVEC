@@ -6,13 +6,12 @@ stdlib unittest only. Run: python -m unittest test_surrogate.py -v
 import unittest
 import copy
 
-from core.materials_db import MATERIALS_DB, MaterialEntry
+from core.materials_db import MATERIALS_DB
 from core.physics_engine import run_analysis
 from core.matching_engine import match_materials
 from core.surrogate import (
     build_surrogate,
     find_nearest_candidates,
-    SurrogateResult,
     get_model_version,
 )
 

@@ -27,12 +27,11 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from core import MATVEC_VERSION
 from core.api import run_session, SessionResult, apply_turbine_override
 from core.presets import CANONICAL_PRESETS
-from core.session import SessionSchema, session_to_json
+from core.session import session_to_json
 
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent

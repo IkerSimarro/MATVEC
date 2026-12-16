@@ -49,7 +49,7 @@ typical C values for nickel-superalloy classes.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .materials_db import MaterialEntry
 

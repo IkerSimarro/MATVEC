@@ -7,14 +7,10 @@ flight-envelope behaviour the matching engine will rely on.
 Run: python -m unittest test_transient_heat.py -v
 """
 
-import math
 import unittest
 
 from core.materials_db import MATERIALS_DB
 from core.transient_heat import (
-    TransientHeatResult,
-    DEFAULT_N_NODES,
-    EXPLICIT_STEP_BUDGET,
     integrate_panel,
     _interp_profile,
     _coerce_profile,
@@ -191,9 +187,7 @@ class TestPhysicsLimits(unittest.TestCase):
             fallback_mach=2.0, fallback_alt_km=9.0,
         )
         # Compute the lumped equilibrium reference numerically.
-        T_amb = 228.0  # ISA at 9 km
         from core.transient_heat import _recovery_temp, _stagnation_heat_flux_coldwall
-        T_rec = _recovery_temp(T_amb, 2.0)
         # Lumped ODE solve with ample resolution.
         rho, cp, L = al.density_kgm3, al.specific_heat_J_kgK, 0.002
         from core.physics_engine import _isa_atmosphere

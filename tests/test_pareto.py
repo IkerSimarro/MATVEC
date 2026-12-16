@@ -5,11 +5,10 @@ stdlib unittest only. Run: python -m unittest test_pareto.py -v
 
 import unittest
 
-import numpy as np
 
 from core.physics_engine import run_analysis
 from core.matching_engine import match_materials
-from core.pareto import compute_pareto, ParetoResult, _dominates
+from core.pareto import compute_pareto, _dominates
 
 
 # ---------------------------------------------------------------------------
