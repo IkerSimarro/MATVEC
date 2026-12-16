@@ -23,9 +23,11 @@ answers, including where they do not.
 
 3. **Design lifetime** drives the Larson-Miller creep check: SR-71
    3,000 h, X-15 50 h, Concorde 25,000 h, Apollo CM 1 h, Shuttle
-   Orbiter 25,000 h, CFM56-class blade 25,000 h. At lifetimes of
-   1,000 h or more, a material must pass creep at (T_wall, lifetime)
-   as well as the thermal and structural checks.
+   Orbiter 25,000 h, CFM56-class blade 25,000 h. A material must pass
+   creep at (T_wall, lifetime) as well as the thermal and structural
+   checks. The check runs at every lifetime, but at short ones almost
+   every material passes it; the PDF report only shows its creep
+   section from 1,000 h.
 
 4. **Panel thickness** feeds the 1D transient conduction solver, which
    only runs for flights shorter than 300 s. Every case here is
