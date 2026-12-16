@@ -382,7 +382,7 @@ class TestCreepBannerLive(unittest.TestCase):
 
 class TestBundledPresetDirectStaging(unittest.TestCase):
     """Regression: selecting a bundled preset must propagate the
-    Phase-7 widget values (``design_lifetime_hours`` and
+    lifetime and panel-thickness widget values (``design_lifetime_hours`` and
     ``panel_thickness_mm``) on the FIRST rerun, with no Reload button
     or extra user action required.
 
@@ -441,7 +441,7 @@ class TestBundledPresetDirectStaging(unittest.TestCase):
         )
 
 
-class TestExportPlumbsPhase7Kwargs(unittest.TestCase):
+class TestExportPassesLifetimeAndThickness(unittest.TestCase):
     """Regression: clicking the PDF / .tex export buttons must call
     ``generate_report`` / ``generate_tex_source`` with the live
     ``design_lifetime_hours`` and ``panel_thickness_m`` values from the

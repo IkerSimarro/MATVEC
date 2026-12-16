@@ -1,5 +1,5 @@
 """
-Test suite for physics_engine.py — Step 2 of MATVEC.
+Test suite for core/physics_engine.py.
 stdlib unittest only. Run: python -m unittest test_physics_engine.py -v
 """
 

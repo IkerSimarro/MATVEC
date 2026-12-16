@@ -248,7 +248,7 @@ class TestEvaluateCreep(unittest.TestCase):
     def test_estimated_status_carries_warning_note(self):
         """Materials marked status="estimated" must surface that
         provenance in the verdict's notes field."""
-        # PWA 1484 is estimated in the Phase 1 data block.
+        # PWA 1484's creep curve is marked estimated in materials_db.
         pwa = _by_name("PWA 1484")
         verdict = evaluate_creep(pwa, 1273.0, 1000.0, 100.0)
         self.assertIn("estimated", verdict.notes.lower())

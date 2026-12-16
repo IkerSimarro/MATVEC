@@ -1,5 +1,5 @@
 """
-Test suite for core/surrogate.py — Phase 6 of MATVEC.
+Test suite for core/surrogate.py.
 stdlib unittest only. Run: python -m unittest test_surrogate.py -v
 """
 

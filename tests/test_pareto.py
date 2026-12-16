@@ -1,5 +1,5 @@
 """
-Test suite for core/pareto.py — Phase 6 of MATVEC.
+Test suite for core/pareto.py.
 stdlib unittest only. Run: python -m unittest test_pareto.py -v
 """
 

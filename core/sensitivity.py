@@ -502,8 +502,7 @@ def run_sensitivity(envelope, vehicle_category, spec=None):
     Determinism: the sweep grid is ``numpy.linspace((1-d)*x, (1+d)*x,
     n)`` for each input. Two calls with the same envelope, category,
     and spec produce byte-identical ``chart_png`` and equal
-    ``materials`` lists. This is enforced by the determinism test in
-    Deliverable E.
+    ``materials`` lists (tests/test_sensitivity.py checks this).
 
     Side-effect freedom: ``run_sensitivity`` does not mutate
     ``envelope``, does not touch ``materials_db``, and does not

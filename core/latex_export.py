@@ -1,7 +1,8 @@
 """
 MATVEC LaTeX PDF Export Module
 ================================
-Step 5: Generates a professional 13-section technical report as LaTeX/PDF.
+Generates the technical report as LaTeX source and, if pdflatex is
+installed, as a PDF.
 """
 
 import math
@@ -60,7 +61,7 @@ _VEHICLE_CATEGORY_LABELS = {
 
 
 # ---------------------------------------------------------------------------
-# Per-vehicle reference fuel (Item 5 of the six-improvement plan)
+# Per-vehicle reference fuel
 # ---------------------------------------------------------------------------
 # Hoists the previously-inline fuel labels out of _sec_propulsion so each
 # category's reference fuel is a single readable line, easy to override or
@@ -418,8 +419,7 @@ def _sec_input_parameters(
         ("Characteristic Length",       f"{physics.characteristic_length_m:.1f}\\,m"),
         ("Flight Duration",             f"{physics.flight_duration_s:.0f}\\,s"),
     ]
-    # Phase-7 schema additions: surface design_lifetime_hours and
-    # panel_thickness_m so a reader can verify what values drove the
+    # Show design_lifetime_hours and panel_thickness_m so a reader can verify what values drove the
     # creep + transient screening sections. Both are session-level
     # fields (not on PhysicsResult); they reach this function via the
     # ``generate_tex_source`` kwargs and are optional so older
@@ -560,8 +560,7 @@ def _sec_thermal(physics) -> str:
 
     if th.uses_recovery_model:
         # --- Recovery Temperature Model (M < 5) ---
-        # Item 3 of the six-improvement plan: positive, model-selection framing
-        # — say what the tool uses, not what it is "not applicable" for.
+        # Say which model the tool uses, not what it is "not applicable" for.
         lines += [
             r"\textbf{Model scope.} "
             r"MATVEC selects the thermal model by Mach number: adiabatic wall (recovery) "
@@ -977,8 +976,7 @@ def _sec_propulsion(physics, vehicle_category: str = "general") -> str:
         ])
 
     # --- Propulsive vehicles: fuel-mass table applies ---
-    # Primary fuel row comes from _PRIMARY_FUEL_BY_CATEGORY (Item 5 of the
-    # six-improvement plan); secondary rows (HTPB for missiles, LH2 for
+    # Primary fuel row comes from _PRIMARY_FUEL_BY_CATEGORY; secondary rows (HTPB for missiles, LH2 for
     # general/comparison) are appended inline because their roles are
     # category-specific context, not a vehicle-level "primary" fuel.
     primary = _resolve_primary_fuel(vehicle_category, physics.peak_mach)
@@ -1330,7 +1328,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
 
 
 def _sec_component_zones(physics, match: MatchResult) -> str:
-    """Per-zone material recommendations (Item 6 of the six-improvement plan).
+    """Per-zone material recommendations.
 
     The whole-vehicle MatchResult rendered in Section~\\ref{sec:materials}
     represents the *worst* zone of the vehicle --- the leading edge or

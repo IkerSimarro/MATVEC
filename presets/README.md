@@ -37,7 +37,7 @@ The three remaining presets are:
 - **Two validation-anchored cases (SR-71, Concorde)** — each corresponds to a row in [`VALIDATION.md`](../VALIDATION.md) with a citation-grade primary source for the historical material choice. These are calibration targets with known-good answers.
 - **One audience-relevant case (Collegiate Sounding Rocket)** — IREC / Spaceport America Cup competition class. There is no published "official material choice" for collegiate rockets the way there is for SR-71 + Goodall, so this preset is included for relevance to the university-team audience rather than as a validation target.
 
-The lifecycle / creep feature (added in the Phase 0–6 rollout) means single-design-point analysis works correctly for boost-coast vehicles like the sounding rocket: with `flight_duration_s = 25` s and `design_lifetime_hours = 1.0` h, the worst-case envelope IS the right thing to evaluate, and the creep stage stays a silent no-op.
+The lifecycle / creep check means single-design-point analysis works correctly for boost-coast vehicles like the sounding rocket: with `flight_duration_s = 25` s and `design_lifetime_hours = 1.0` h, the worst-case envelope IS the right thing to evaluate, and the creep stage stays a silent no-op.
 
 ---
 
@@ -79,19 +79,19 @@ The lifecycle / creep feature (added in the Phase 0–6 rollout) means single-de
 
 ## Lifecycle / creep screening
 
-All three bundled presets ship realistic `flight_duration_s` and `design_lifetime_hours` values. The matching engine's Larson-Miller creep stage (added in the lifecycle rollout) screens materials against rupture stress at (T_wall, lifetime), so:
+All three bundled presets ship realistic `flight_duration_s` and `design_lifetime_hours` values. The matching engine's Larson-Miller creep stage screens materials against rupture stress at (T_wall, lifetime), so:
 
 - **SR-71 + Ti** continues to pass at 3,000 h × 600 K — titanium creeps slowly enough that 3,000 h is still well within margin.
 - **Concorde + Al 2024-T3 fails creep** at 25,000 h × 100 °C, while Al 2219-T87 marginally passes — historically correct (this is exactly why Hiduminium RR58 was developed in the 1960s).
-- **Collegiate Sounding Rocket** at 1 h lifetime stays below the creep-screening threshold; the lifecycle stage is a silent no-op and the materials list looks identical to pre-creep-feature behaviour. Aluminum + CFRP recommendations match what real teams build with.
+- **Collegiate Sounding Rocket** at 1 h lifetime stays below the creep-screening threshold; the lifecycle stage is a silent no-op and does not change the materials list. Aluminum + CFRP recommendations match what real teams build with.
 
-A custom envelope with a short lifetime (≤1,000 h, including the default 1.0 h) silently skips the creep stage; the materials list looks identical to pre-lifecycle behaviour. A long lifetime triggers a banner on the Results tab and a new section in the PDF report.
+A custom envelope with a short lifetime (≤1,000 h, including the default 1.0 h) silently skips the creep stage. A long lifetime triggers a banner above the materials table and a new section in the PDF report.
 
 ## Transient heat / soak screening
 
-In addition to creep, the matching engine runs a **1D transient heat solver** (Phase 7 rollout) when the flight is short enough that the airframe never reaches thermal equilibrium with its surroundings (`flight_duration_s < 300 s`). The solver integrates the heat equation through the panel thickness with a convective + radiative surface boundary condition and an insulated back face (worst-case internal soak), reporting the peak back-face temperature reached during the flight.
+In addition to creep, the matching engine runs a **1D transient heat solver** when the flight is short enough that the airframe never reaches thermal equilibrium with its surroundings (`flight_duration_s < 300 s`). The solver integrates the heat equation through the panel thickness with a convective + radiative surface boundary condition and an insulated back face (worst-case internal soak), reporting the peak back-face temperature reached during the flight.
 
-- **Collegiate Sounding Rocket** (25 s, 3 mm panel) → transient solver fires. Peak internal soak ≈ 70 °C (343 K) for the entire 25-s burn-coast, versus the static T_wall recovery temperature of 113 °C. Aluminum and CFRP recommendations are physically defensible.
+- **Collegiate Sounding Rocket** (25 s, 3 mm panel) → transient solver fires. Peak back-face temperature over the 25-s burn-coast is about 30–75 °C (304–347 K), depending on the material, versus the static T_wall recovery temperature of 113 °C. Aluminum and CFRP recommendations are physically defensible.
 - **SR-71 and Concorde** (5,400 s and 10,800 s) → transient solver does **not** fire — sustained-flight envelopes reach equilibrium with the recovery temperature, and the static T_wall check is the correct screening anyway.
 
-Custom envelopes with `flight_duration_s` below 300 s, or with an explicit `flight_profile` time-series, trigger the transient solver. The Results tab shows a "Transient screening active" banner + new "Soak@Life" column; the PDF report grows a "Transient Heat / Soak Evaluation" section. For sustained flights, none of these are surfaced.
+Custom envelopes with `flight_duration_s` below 300 s, or with an explicit `flight_profile` time-series, trigger the transient solver. The page shows a "Transient screening active" banner and a "Soak (K)" column in the materials table; the PDF report grows a "Transient Heat / Soak Evaluation" section. For sustained flights, none of these are surfaced.

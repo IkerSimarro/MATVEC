@@ -6,7 +6,6 @@ Runs with stdlib unittest only — no external dependencies required.
 Usage:
     python -m unittest test_materials_db.py -v
 
-All 7 test classes must pass before proceeding to Step 2 (physics engine).
 If any test fails, fix the data in materials_db.py — do not adjust tests
 to pass incorrect data.
 """
@@ -764,10 +763,10 @@ class TestMaterialCostField(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Specific-heat-capacity fields (Phase 7.1, transient-heat rollout)
+# Specific-heat-capacity fields (used by the transient heat solver)
 # ---------------------------------------------------------------------------
 class TestSpecificHeatCapacity(unittest.TestCase):
-    """Phase 7.1 deliverable: every material has a non-default
+    """Every material has a non-default
     cp_data_status, at least 30 materials are sourced, and the
     computed thermal diffusivity α = k / (ρ × c_p) for the key
     priority materials lands within ±15 % of published values."""
@@ -788,8 +787,8 @@ class TestSpecificHeatCapacity(unittest.TestCase):
         ]
         self.assertGreaterEqual(
             len(sourced), 30,
-            f"Only {len(sourced)} sourced c_p values; Phase 7.1 "
-            f"acceptance criterion is >=30. Got: "
+            f"Only {len(sourced)} sourced c_p values; expected "
+            f">=30. Got: "
             f"{[m.name for m in sourced]}",
         )
 
@@ -848,7 +847,7 @@ class TestSpecificHeatCapacity(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# Larson-Miller / creep-data fields (lifecycle modelling, Phase 1)
+# Larson-Miller / creep-data fields
 # ---------------------------------------------------------------------------
 class TestCreepData(unittest.TestCase):
     """Every material in MATERIALS_DB must carry a non-default
@@ -872,16 +871,16 @@ class TestCreepData(unittest.TestCase):
                 )
 
     def test_at_least_18_materials_are_sourced(self):
-        """Phase 1 acceptance: ≥18 materials must have curves drawn
+        """At least 18 materials must have curves drawn
         from a primary reference (Special Metals datasheets, MMPDS,
-        ASM Handbook, RTI Titanium Guide). The plan's priority list
-        targets ~20; we set the floor at 18 so a small renaming
+        ASM Handbook, RTI Titanium Guide). About 20 are sourced;
+        the floor is 18 so a small renaming
         accident doesn't mask a real regression."""
         sourced = [m for m in MATERIALS_DB if m.creep_data_status == "sourced"]
         self.assertGreaterEqual(
             len(sourced), 18,
-            f"Only {len(sourced)} sourced materials — Phase 1 plan "
-            f"targets at least 18. Got: "
+            f"Only {len(sourced)} sourced materials — expected "
+            f"at least 18. Got: "
             f"{[m.name for m in sourced]}",
         )
 
@@ -953,8 +952,8 @@ class TestCreepData(unittest.TestCase):
         t_hours = 25_000.0
         C = al.larson_miller_C
         lmp = T_K * (C + math.log10(t_hours))
-        # Linear interpolation in σ for a quick spot-check (the
-        # full creep module will land in Phase 2).
+        # Linear interpolation in σ for a quick spot-check, independent
+        # of core/creep.py.
         curve = al.lmp_curve
         sigma = None
         for i in range(1, len(curve)):

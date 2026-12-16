@@ -22,7 +22,7 @@ BUNDLED_PLACEHOLDER = "Custom envelope"
 
 
 # ---------------------------------------------------------------------------
-# Session JSON I/O — Deliverable D
+# Session JSON I/O
 #
 # Download/upload helpers. The *download* path builds a SessionSchema
 # eagerly from the current widget values so st.download_button has the
@@ -96,8 +96,8 @@ def session_to_pending_state(session: SessionSchema) -> dict:
         "panel_thickness_mm": float(session.panel_thickness_m) * 1000.0,
         "system_label":      str(session.system_label),
         # Category override must go through the staging key (the
-        # category_override selectbox is widget-bound on the main canvas
-        # right column). Setting it pins the override to the loaded
+        # category_override selectbox is bound to a widget key, which
+        # Streamlit forbids writing after the widget renders). Setting it pins the override to the loaded
         # session's category, which suppresses the auto-inference.
         "_pending_category_override": str(session.vehicle_category),
         # Loading a JSON replaces the active preset; clear the preset
@@ -175,10 +175,6 @@ def stage_bundled_preset_if_needed() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Sidebar
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
 # Widget defaults — seeded into st.session_state once per session.
 #
 # Why: every form widget binds via key= to a session_state slot. The preset
@@ -194,7 +190,7 @@ def stage_bundled_preset_if_needed() -> None:
 # and the widget reads it via key= alone.
 # ---------------------------------------------------------------------------
 _SIDEBAR_DEFAULTS: dict = {
-    # Form (rendered in render_setup_tab on the main canvas)
+    # Flight envelope inputs (ui/setup_form.py)
     "vel_mode":            "Mach",
     "alt_km":              12.0,
     "mach":                1.8,

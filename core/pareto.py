@@ -178,8 +178,7 @@ def _dominates(a: np.ndarray, b: np.ndarray) -> bool:
     Applies component-wise to whatever vector length the caller supplies —
     now 5-element (weight, thermal, structural, availability, cost). The
     cost axis means high-USD-per-kg materials are dominated by cheaper
-    equivalents at the same performance margin, matching the intent in
-    HANDOFF.md §2 of making the front a decision-support artefact.
+    equivalents at the same performance margin.
     """
     return bool(np.all(a <= b) and np.any(a < b))
 
@@ -243,8 +242,7 @@ def _generate_trade_offs(
 
     Adjacent means sorted by f1 (weight) ascending. Every narrative now
     carries a cost-delta tail ("...and costs 4.2x more.") when the two
-    candidates have materially different cost_usd_per_kg — that's the
-    "decision-support artefact" framing from HANDOFF.md's cost-axis brief.
+    candidates have materially different cost_usd_per_kg.
 
     ``vehicle_mass_kg`` is accepted for forward compatibility (so we can
     later say "$120k more for the same margin") but the narrative itself

@@ -14,7 +14,8 @@
 #   * MINOR (1.X.0) — new features, new physics branches, new outputs —
 #     must stay backward-compatible with older JSON sessions.
 #   * MAJOR (X.0.0) — physics-constant changes, schema field removal,
-#     or any edit to the "settled" table in HANDOFF.md §5.
+#     or any change to a settled constant in core/physics_engine.py or
+#     core/matching_engine.py.
 #
 # The forward-compat contract in core.session treats matvec_version
 # mismatches as a warning, not an error — a MINOR bump shipping while a

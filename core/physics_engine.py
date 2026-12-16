@@ -1,7 +1,7 @@
 """
-MATVEC Physics Engine — Step 2
-Computes aerodynamic heating, structural loads, propulsion energy, and EM
-signature for a given flight envelope. Output feeds the Step 3 matching engine.
+MATVEC physics engine.
+Computes aerodynamic heating, structural loads, propulsion energy and EM
+signature for a given flight envelope. Output feeds the matching engine.
 
 stdlib only: math, dataclasses
 """

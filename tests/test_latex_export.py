@@ -1,5 +1,5 @@
 """
-Test suite for latex_export.py — Phase 6 of MATVEC.
+Test suite for core/latex_export.py.
 
 Verifies the text-content invariants in the generated LaTeX source that
 back the communication/presentation fixes from the audit:
@@ -109,7 +109,7 @@ class TestPropulsionLabels(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestThermalDisclaimerRewrite — Item 3 of the six-improvement plan
+# TestThermalDisclaimerRewrite — the report names the thermal model it used
 # ---------------------------------------------------------------------------
 class TestThermalDisclaimerRewrite(unittest.TestCase):
     """§4 M<5 disclaimer must use confident model-selection framing.
@@ -146,7 +146,7 @@ class TestThermalDisclaimerRewrite(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestPerVehicleFuelReference — Item 5 of the six-improvement plan
+# TestPerVehicleFuelReference — fuel reference matches the vehicle category
 # ---------------------------------------------------------------------------
 class TestPerVehicleFuelReference(unittest.TestCase):
     """Each vehicle category renders its own reference fuel label.
@@ -274,7 +274,7 @@ class TestTurbineLatexBranches(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestComponentZonesSection — Item 6 of the six-improvement plan
+# TestComponentZonesSection — per-zone recommendations section
 # ---------------------------------------------------------------------------
 class TestComponentZonesSection(unittest.TestCase):
     """The new §9 'Per-Zone Material Recommendations' must render for every

@@ -1,5 +1,5 @@
 """
-Test suite for matching_engine.py — Step 3 of MATVEC.
+Test suite for core/matching_engine.py.
 stdlib unittest only. Run: python -m unittest test_matching_engine.py -v
 """
 
@@ -1006,8 +1006,7 @@ class TestVehicleCategory(unittest.TestCase):
 
     def test_hypersonic_missile_viable_sorted_by_density_ascending(self):
         """Hypersonic missile is mass-dominated like aircraft — viable list must be density ascending.
-        Item 4 of the six-improvement plan: extend density-ascending sort to hypersonic_missile so
-        small-margin dense superalloys do not falsely top the list when a lighter superalloy of the
+        The density-ascending sort also applies to hypersonic_missile so small-margin dense superalloys do not falsely top the list when a lighter superalloy of the
         same family is also viable."""
         r = match_materials(_run(4.0, 20.0, 900.0, 0.08, g_load=10.0), vehicle_category="hypersonic_missile")
         if len(r.viable) >= 2:
@@ -1030,7 +1029,7 @@ class TestVehicleCategory(unittest.TestCase):
                 )
 
     def test_hypersonic_missile_first_viable_not_inconel718(self):
-        """Item 4 SR-71-style sanity check for the missile: first viable should be the lightest
+        """Sanity check for the missile: first viable should be the lightest
         nickel superalloy, not the densest. With score-ascending sort, Inconel 718 (8190 kg/m³)
         could top; with density-ascending sort, IN-100 (7750 kg/m³) tops instead."""
         r = match_materials(_run(4.0, 20.0, 900.0, 0.08, g_load=10.0), vehicle_category="hypersonic_missile")
@@ -1251,13 +1250,13 @@ class TestGeneralStructurePreset(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestCreepStage — Phase 3 lifecycle integration
+# TestCreepStage — creep check inside match_materials
 # ---------------------------------------------------------------------------
 class TestCreepStage(unittest.TestCase):
     """The creep stage runs after thermal+structural and gates the
     overall_status. At ``design_lifetime_hours=1.0`` (default,
-    single-flight) the creep stage is a near-no-op so the viable
-    list matches pre-Phase-3 behaviour. At long lifetimes the stage
+    single-flight) the creep stage is a near-no-op, so the viable
+    list is the thermal+structural list. At long lifetimes the stage
     correctly downgrades materials whose rupture stress falls below
     sigma_required."""
 

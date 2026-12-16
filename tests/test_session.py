@@ -210,8 +210,7 @@ class TestDefaults(unittest.TestCase):
 
 
 class TestDesignLifetimeRoundTrip(unittest.TestCase):
-    """``design_lifetime_hours`` was added in the lifecycle / creep
-    rollout. It must round-trip through dict and JSON, default cleanly
+    """``design_lifetime_hours`` drives the creep check. It must round-trip through dict and JSON, default cleanly
     when absent, and coerce integer literals to float (same convention
     as the rest of the envelope).
     """
@@ -270,7 +269,7 @@ class TestDesignLifetimeRoundTrip(unittest.TestCase):
 
 
 class TestPanelThicknessAndProfileRoundTrip(unittest.TestCase):
-    """Phase 7.0 schema additions: ``panel_thickness_m`` and
+    """Transient-heat inputs: ``panel_thickness_m`` and
     ``flight_profile``. Both are optional (defaulted) so older
     session JSONs without them load with the schema defaults.
     """

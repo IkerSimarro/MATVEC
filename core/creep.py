@@ -1,8 +1,7 @@
 """
 core/creep.py — Larson-Miller creep evaluation.
 
-Phase 2 of the lifecycle / creep / fatigue rollout. This module
-answers a single engineering question:
+This module answers a single engineering question:
 
     Given material M held at wall temperature T for t hours, will its
     rupture stress at that combined exposure exceed the required stress
@@ -28,7 +27,7 @@ Cross-cutting rules
 
 * **No physics-engine modifications.** This module consumes
   ``MaterialEntry`` directly; it does not touch the rest of the
-  pipeline. Phase 3 wires it into ``matching_engine.py``.
+  pipeline; ``matching_engine.py`` calls it for every candidate.
 * **Margin convention matches the structural stage.** A material is
   "pass" only when ``creep_margin_fraction >= CREEP_MARGIN_FRACTION``
   (0.20, mirroring ``MARGINAL_STRUCTURAL_FRACTION``).

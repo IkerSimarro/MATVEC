@@ -1,8 +1,7 @@
 """
 core/transient_heat.py — 1D transient heat conduction solver.
 
-Phase 7.2 of the transient-heat rollout. Integrates the 1D heat
-equation through a panel of given thickness, with a convective heat
+Integrates the 1D heat equation through a panel of given thickness, with a convective heat
 flux applied to the hot face and an insulated cold face (worst-case
 upper bound on internal soak). The solver answers the engineering
 question this tool exists to answer:

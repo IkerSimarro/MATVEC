@@ -91,7 +91,7 @@ class SessionSchema:
     # no-op below ~1000 hours for most materials).
     design_lifetime_hours: float = 1.0
     # Representative through-thickness panel thickness in metres for
-    # the 1D transient heat solver (Phase 7). Default 2 mm models a
+    # the 1D transient heat solver. Default 2 mm models a
     # typical aerospace thin-skin panel (1-3 mm aluminium / titanium /
     # CFRP). The solver integrates the heat equation through this
     # thickness from the convectively-heated surface to the insulated
@@ -167,7 +167,7 @@ def dict_to_session(d: dict) -> SessionSchema:
             f"SessionSchema matvec_version={file_version!r} does not match "
             f"current MATVEC_VERSION={MATVEC_VERSION!r}; loading anyway. "
             "Results are comparable if physics constants are unchanged — "
-            "see HANDOFF.md §5 for the list of settled constants.",
+            "see core/__init__.py for the versioning rules.",
             UserWarning,
             stacklevel=2,
         )
@@ -180,7 +180,7 @@ def dict_to_session(d: dict) -> SessionSchema:
         | {
             "options", "matvec_version", "notes",
             "design_lifetime_hours",
-            # Phase 7 transient-heat additions:
+            # Transient heat solver inputs:
             "panel_thickness_m", "flight_profile",
         }
     )
@@ -198,7 +198,7 @@ def dict_to_session(d: dict) -> SessionSchema:
     # the physics engine downstream.
     numeric = {f: float(payload[f]) for f in _REQUIRED_ENVELOPE_FIELDS}
 
-    # Phase 7 transient-heat: panel_thickness_m and flight_profile are
+    # Transient heat inputs: panel_thickness_m and flight_profile are
     # both optional (defaulted). The profile is a sequence of
     # (t_s, mach, alt_km) samples; JSON round-trips it as list-of-lists
     # so we coerce back to a tuple-of-tuples to match the dataclass

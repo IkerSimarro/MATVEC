@@ -101,7 +101,7 @@ class MaterialCandidate:
     evaluation_mode: str = "direct"    # "direct" (T_wall) or "substrate" (T_soak under ablative coating)
     deprioritised: bool = False        # True when a ranking penalty applies (CMCs below Mach 5);
                                        # such candidates are listed after all others in their list
-    # ---- Creep / lifecycle fields (Phase 3 of the lifecycle rollout) ----
+    # ---- Creep / lifecycle fields ----
     # Populated by ``_evaluate_creep_for_candidate`` when ``match_materials``
     # is called with ``design_lifetime_hours``. At the default 1.0 h
     # lifetime the creep stage is a no-op for nearly all materials
@@ -120,7 +120,7 @@ class MaterialCandidate:
     creep_data_source: str = ""
     creep_extrapolated: bool = False
 
-    # ---- Transient-heat fields (Phase 7 of the lifecycle rollout) ----
+    # ---- Transient-heat fields ----
     # Populated when ``match_materials`` is called with a
     # ``flight_profile`` (or ``flight_duration_s`` short enough to
     # trigger transient evaluation). At long sustained flights the
@@ -340,8 +340,7 @@ def _evaluate_material(
     design_lifetime_hours:
       Total airframe / component design lifetime (hours). Drives the
       creep evaluation stage. Default 1.0 h (single-flight) makes
-      creep a near-no-op so behaviour matches pre-Phase-3 results
-      for any caller that hasn't yet threaded a real lifetime.
+      creep a near-no-op for callers that do not pass a real lifetime.
     """
     T_ambient      = physics.thermal.T_ambient_K
     sigma_combined = physics.structural.sigma_combined_MPa
@@ -377,7 +376,7 @@ def _evaluate_material(
             material, T_eval, T_ambient, sigma_combined, vehicle_category
         )
 
-    # ----- Transient-heat stage (Phase 7) -----
+    # ----- Transient-heat stage -----
     # Runs the 1D heat solver when (a) the flight is short enough
     # that steady-state is overly conservative AND (b) the material
     # has a sourced c_p. Replaces the per-candidate thermal-status
@@ -457,7 +456,7 @@ def _evaluate_material(
             # stage break the whole match.
             transient_status_local = "unknown"
 
-    # ----- Creep / lifecycle stage (Phase 3) -----
+    # ----- Creep / lifecycle stage -----
     # TPS materials are non-load-bearing — skip the creep check
     # entirely and report not_applicable with a zero margin so
     # downstream sorting / scoring is not affected.
@@ -701,9 +700,8 @@ def match_materials(
                             T_soak = max(T_ambient, 400 K)
 
     ``design_lifetime_hours`` (keyword-only; default 1.0) drives the
-    Phase 3 creep evaluation stage. At single-flight lifetimes (~1 h)
-    the creep stage is a near-no-op so existing callers without a
-    real lifetime see behaviour identical to pre-Phase-3. Wire a
+    creep evaluation stage. At single-flight lifetimes (~1 h) the creep
+    stage is a near-no-op. Pass a
     realistic value (Concorde 25,000; SR-71 3,000; CFM56 25,000)
     through ``core/api.run_session`` to opt into lifecycle screening.
 
