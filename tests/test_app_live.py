@@ -271,6 +271,12 @@ class TestPageLayout(unittest.TestCase):
                        "Strength margin (%)", "Creep"):
             self.assertIn(column, table.columns)
 
+    def test_fuel_and_infrared_cards_removed(self):
+        text = _page_text(_run_default())
+        for gone in ("Kerosene", "Radiated Power", "Peak wavelength", "Kinetic Energy"):
+            self.assertNotIn(gone, text)
+
+
 # ---------------------------------------------------------------------------
 # TestComponentZonesLive — the Per-zone tab re-screens each vehicle zone
 # with its own local temperature and stress.
@@ -286,9 +292,13 @@ class TestComponentZonesLive(unittest.TestCase):
         for zone in CATEGORY_ZONES["aircraft"]:
             self.assertIn(zone.name, text)
 
-    def test_per_zone_cards_label_local_wall_temperature(self):
+    def test_per_zone_metrics_are_labelled_local(self):
         at = _run_with_bundled_example("SR-71 Blackbird")
-        self.assertIn("T_wall local", _page_text(at))
+        labels = [m.label for m in at.metric]
+        self.assertIn("Local wall temperature", labels)
+        self.assertIn("Stress factor", labels)
+        # The steel-reference stress is not what decides a zone's verdict.
+        self.assertNotIn("Local required stress", labels)
 
 
 # ---------------------------------------------------------------------------

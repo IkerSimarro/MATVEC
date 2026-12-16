@@ -1,110 +1,48 @@
-"""Results tab: per-zone heating and load estimates."""
+"""Per-zone tab: each vehicle zone re-screened with its own local
+temperature and stress (core/component_zones.py)."""
 
 import streamlit as st
 
-from ui.formatting import card_row, category_label, instrument_card
+from core.component_zones import evaluate_zones
 
+from ui.formatting import category_label
 
-# ---------------------------------------------------------------------------
-# Diagnosis
-# ---------------------------------------------------------------------------
 
 def show_component_zones(physics, vehicle_category: str) -> None:
-    """Per-zone material recommendations.
-
-    The headline materials table above ranks materials against the
-    vehicle's worst-case envelope (typically the leading edge or
-    stagnation point). Real airframes are zoned: a fuselage panel sees
-    a fraction of the leading-edge temperature; an internal spar sees a
-    cooler soak temperature but concentrated bending stress. This
-    section runs the matching engine separately for each zone with its
-    own locally-scaled (T_wall, sigma_req), so a user can see how the
-    recommendation shifts across the vehicle.
-
-    Mirrors the LaTeX section emitted by ``latex_export._sec_component_zones``
-    so the UI and PDF report show the same per-zone breakdown.
-    """
-    from core.component_zones import evaluate_zones
-
     zones = evaluate_zones(physics, vehicle_category)
     if not zones:
-        return  # category has no per-zone catalog
+        st.write("No zone breakdown for this vehicle category.")
+        return
 
-    st.markdown(
-        '<div class="section-header">Per-Zone Material Recommendations</div>',
-        unsafe_allow_html=True,
-    )
     st.caption(
-        "The materials table above ranks against the worst-zone envelope "
-        "(usually the leading edge or stagnation point). Below, each "
-        "geometric zone is re-evaluated with its own local thermal and "
-        "structural demands — useful for hot-leading-edge / cool-fuselage "
-        "compositions."
+        "The main table uses the hottest zone (nose or leading edge). Here "
+        "each zone is screened again with the temperature rise above ambient "
+        "and the mechanical stress scaled by fixed factors (engineering "
+        "estimates, listed in core/component_zones.py), to show where "
+        "lighter or cheaper materials would do."
     )
-
     cols = st.columns(min(len(zones), 3))
     for idx, zr in enumerate(zones):
-        with cols[idx % len(cols)]:
-            # Pick top candidates, preferring viable but falling back to
-            # marginal so a zone with no fully-viable material still
-            # shows something useful (often the case for the hottest
-            # zone of a TPS-protected vehicle).
+        with cols[idx % len(cols)].container(border=True):
+            st.markdown(f"**{zr.zone.name}**")
+            st.caption(zr.zone.description)
+            left, right = st.columns(2)
+            left.metric("Local wall temperature", f"{zr.T_wall_zone_K:.0f} K")
+            right.metric(
+                "Stress factor", f"× {zr.zone.sigma_req_multiplier:.2f}",
+                help="Multiplies the mechanical stress for this zone; each "
+                     "material's thermal stress is then added at the local "
+                     "temperature.",
+            )
+            # Viable first; marginal fills in when fewer than three pass.
             top = list(zr.match.viable[:3])
-            if len(top) < 3:
-                top.extend(zr.match.marginal[: 3 - len(top)])
-            top_html = ""
-            if top:
-                rows = []
-                for c in top:
-                    cat = category_label(c.material.category)
-                    badge = ""
-                    if c in zr.match.marginal:
-                        badge = (
-                            ' <span style="color:#d29922;font-size:11px;'
-                            'font-weight:600">marginal</span>'
-                        )
-                    rows.append(
-                        f'<div class="card-row">'
-                        f'<span class="card-row-label">{c.material.name}'
-                        f'{badge}</span>'
-                        f'<span class="card-row-value" '
-                        f'style="font-size:11px;color:#8b949e">{cat}</span>'
-                        f'</div>'
-                    )
-                top_html = "".join(rows)
-            else:
-                top_html = (
-                    '<div class="card-row">'
-                    '<span class="card-row-label" style="color:#8b949e">'
-                    'no viable or marginal candidates</span>'
-                    '<span class="card-row-value"></span>'
-                    '</div>'
-                )
-
-            body = ""
-            body += (
-                f'<div style="font-size:12px;color:#8b949e;line-height:1.4;'
-                f'margin:2px 0 8px">{zr.zone.description}</div>'
-            )
-            body += card_row(
-                "σ_req (local)",
-                f"{zr.sigma_req_zone_MPa:.0f}",
-                "MPa",
-            )
-            body += (
-                '<div style="border-top:1px solid #21262d;margin-top:6px;'
-                'padding-top:6px;color:#8b949e;font-size:11px;'
-                'text-transform:uppercase;letter-spacing:0.5px">'
-                'Top candidates</div>'
-            )
-            body += top_html
-
-            st.markdown(
-                instrument_card(
-                    zr.zone.name,
-                    f"{zr.T_wall_zone_K:.0f}",
-                    "K  (T_wall local)",
-                    body,
-                ),
-                unsafe_allow_html=True,
-            )
+            top += zr.match.marginal[: 3 - len(top)]
+            if not top:
+                st.write("No viable or marginal material.")
+                continue
+            lines = []
+            for c in top:
+                tag = " (marginal)" if c in zr.match.marginal else ""
+                lines.append(f"1. {c.material.name}{tag}, "
+                             f"{category_label(c.material.category)}")
+            st.markdown("\n".join(lines))
