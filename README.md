@@ -7,8 +7,8 @@ each of the 97 aerospace materials in its database against them, and
 reports which are viable, which are marginal, and why the rest fail.
 
 **[Live demo](https://matvec.streamlit.app)** · [How it works](#how-it-works) ·
-[Validation](#validation) ·
-[Worked example](#worked-example-sr-71)
+[Validation](#validation) · [Worked example](#worked-example-sr-71) ·
+[Limitations](#limitations)
 
 <!-- Hero screenshot of the app goes here: docs/img/hero.png -->
 
@@ -111,6 +111,29 @@ composites, refractory metals and general engineering materials) are
 filtered out up front for an aircraft in this regime. The real SR-71 was
 mostly the β-titanium alloy Ti-13V-11Cr-3Al, which is not in the database;
 MATVEC lands in the right family.
+
+---
+
+## Limitations
+
+- **Mass and g-load barely affect the result.** The load is spread over a
+  disc of diameter equal to the vehicle length (840 m² for the SR-71), so
+  the mechanical stress is tiny and $`\sigma_{req}`$ is dominated by thermal
+  stress. Read structural margins as thermal-stress margins. A real
+  structural model needs section properties MATVEC does not ask for.
+- **One peak condition, no trajectory.** Above Mach 5 the heat flux is the
+  stagnation-point value, the hottest spot; acreage panels run cooler.
+- **No radiative (shock-layer) heating.** It matters above roughly 10 km/s.
+  The Apollo case is evaluated at 6.5 km/s, well below the ~11 km/s of a
+  lunar return.
+- **No active cooling, film cooling or thermal-barrier coatings.** This is
+  why the turbine-blade validation case misses.
+- **Heat shields are not sized.** Metal under a heat shield is checked at an
+  assumed 400 K soak temperature, which almost every metal passes.
+- **Fixed uncertainty bands** (±15 % / ±20 %), not a propagated uncertainty
+  analysis.
+- **97 materials, one property set each.** No A/B-basis distinction; check
+  design allowables before relying on any margin.
 
 ---
 
