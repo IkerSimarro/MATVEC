@@ -14,7 +14,7 @@ from core.sensitivity import SensitivityResult, SensitivitySpec, run_sensitivity
 from ui.export import show_export
 from ui.materials_table import show_diagnosis, show_materials
 from ui.physics_panel import show_equations, show_physics
-from ui.sidebar import render_sidebar
+from ui.envelope_bar import render_sidebar
 from ui.state import build_session_from_widgets
 from ui.styles import CSS
 from ui.summary import render_header, render_verdict, show_margin_map
