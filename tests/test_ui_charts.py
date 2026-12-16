@@ -14,6 +14,7 @@ from ui.charts import (
     STATUS_COLORS,
     margin_map,
     margin_map_frame,
+    tornado_chart,
     wall_temperature_chart,
     wall_temperature_curve,
 )
@@ -115,6 +116,15 @@ class TestWallTemperatureCurve(unittest.TestCase):
     def test_chart_marks_the_switch(self):
         text = json.dumps(wall_temperature_chart(_session().physics).to_dict())
         self.assertIn("Mach 5", text)
+
+
+class TestTornadoChart(unittest.TestCase):
+
+    def test_bars_in_percentage_points_largest_first(self):
+        chart = tornado_chart({"mach": 0.05, "mass": 0.0, "R_n": 0.2, "g_load": 0.01})
+        data = chart.data
+        self.assertEqual(data["Input"].tolist()[0], "Nose radius")
+        self.assertAlmostEqual(data["Margin change (pp)"].tolist()[0], 20.0)
 
 
 if __name__ == "__main__":

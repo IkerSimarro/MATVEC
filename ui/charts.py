@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from core.physics_engine import envelope_summary
+from core.sensitivity import _INPUT_DISPLAY_NAMES
 
 from ui.formatting import category_label
 from ui.materials_table import STATUS_LABEL, STRENGTH_MARGIN_CAP_PCT, failed_checks
@@ -192,3 +193,23 @@ def wall_temperature_chart(physics) -> alt.Chart | None:
     return alt.layer(
         switch_rule, line, hover, here_band, here_point, switch_text, here_text,
     ).properties(height=320)
+
+
+# ---------------------------------------------------------------------------
+# Sensitivity tornado
+# ---------------------------------------------------------------------------
+
+def tornado_chart(tornado_data: dict) -> alt.Chart:
+    """Largest change in the top material's margin when each input is
+    swept over its range, in percentage points, largest first."""
+    df = pd.DataFrame([
+        {"Input": _INPUT_DISPLAY_NAMES.get(k, k), "Margin change (pp)": v * 100}
+        for k, v in tornado_data.items()
+    ]).sort_values("Margin change (pp)", ascending=False, ignore_index=True)
+    y = alt.Y("Input:N", sort=None, title=None)
+    x = alt.X("Margin change (pp):Q", title="Largest change in margin (percentage points)")
+    bars = alt.Chart(df).mark_bar(color=_SERIES, cornerRadiusEnd=4, height=18).encode(
+        x=x, y=y, tooltip=["Input:N", alt.Tooltip("Margin change (pp):Q", format=".2f")])
+    labels = alt.Chart(df).mark_text(align="left", dx=4, color=_INK, fontSize=11).encode(
+        x=x, y=y, text=alt.Text("Margin change (pp):Q", format=".2f"))
+    return alt.layer(bars, labels, data=df).properties(height=36 * len(df) + 20)

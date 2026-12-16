@@ -94,8 +94,7 @@ def main() -> None:
     with tab_zones:
         show_component_zones(physics, vehicle_category)
     with tab_tradeoffs:
-        show_pareto(physics, result, vehicle_category,
-                    cost_ceiling_usd=cost_ceiling_usd)
+        show_pareto(session_result.pareto)
         show_sensitivity(sensitivity)
         show_surrogate(session_result.surrogate, result)
     with tab_export:
