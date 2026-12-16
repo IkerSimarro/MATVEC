@@ -150,10 +150,19 @@ def explain(c, *, design_lifetime_hours: float) -> list[str]:
     return lines
 
 
-def ranking_rule(vehicle_category: str) -> str:
+def ranking_rule(vehicle_category: str, *, deprioritised: bool = False) -> str:
+    """How match_materials orders rows within viable / marginal.
+
+    ``deprioritised`` adds the exception for rows the engine moved to the
+    end of their list (ceramic-matrix composites below Mach 5).
+    """
     if vehicle_category in ("aircraft", "hypersonic_aircraft", "hypersonic_missile"):
-        return "lightest first"
-    return "smallest adequate margin first"
+        rule = "lightest first"
+    else:
+        rule = "smallest adequate margin first"
+    if deprioritised:
+        rule += ", except that ceramic-matrix composites go last below Mach 5"
+    return rule
 
 
 # Short on-screen headers so the table fits beside the sidebar; the
@@ -242,9 +251,11 @@ def show_materials(
     if not rows:
         st.write("No materials in this view.")
         return
+    order = ranking_rule(vehicle_category,
+                         deprioritised=any(c.deprioritised for c in rows))
     st.caption(
         f"In MATVEC's ranking order: viable, then marginal, then not viable; "
-        f"within each, {ranking_rule(vehicle_category)}. Margin (K) is "
+        f"within each, {order}. Margin (K) is "
         f"the limit minus the nominal temperature; *marginal* means the "
         f"limit is inside the uncertainty band or a margin is under 20 %."
     )

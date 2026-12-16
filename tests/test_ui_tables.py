@@ -26,6 +26,7 @@ from ui.materials_table import (  # noqa: E402
     explain,
     failure_counts,
     filtered_frame,
+    ranking_rule,
 )
 
 
@@ -134,3 +135,26 @@ class TestExplain(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRankingRule(unittest.TestCase):
+    """The caption above the table states the order the rows are in."""
+
+    def test_mass_critical_categories_rank_lightest_first(self):
+        self.assertEqual(ranking_rule("aircraft"), "lightest first")
+        self.assertEqual(ranking_rule("general"), "smallest adequate margin first")
+
+    def test_says_when_ceramic_composites_are_moved_last(self):
+        # Below Mach 5 the engine moves CMCs to the end of their list
+        # (MaterialCandidate.deprioritised), so "lightest first" alone
+        # would contradict the SR-71 table (C/SiC at 2,200 kg/m3 listed
+        # after Ti-6Al-4V at 4,430 kg/m3).
+        self.assertEqual(
+            ranking_rule("aircraft", deprioritised=True),
+            "lightest first, except that ceramic-matrix composites "
+            "go last below Mach 5",
+        )
+
+    def test_sr71_shortlist_contains_deprioritised_rows(self):
+        m = _run("SR-71 Blackbird").match
+        self.assertTrue(any(c.deprioritised for c in m.viable + m.marginal))
