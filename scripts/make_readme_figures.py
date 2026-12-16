@@ -55,7 +55,7 @@ class ValidationPoint:
     T_wall_K: float        # MATVEC nominal wall temperature
     T_wall_min_K: float    # lower edge of the uncertainty band
     T_wall_max_K: float    # upper edge (worst case used for screening)
-    ceiling_K: float       # material limit: min(service temp in air, oxidation limit)
+    ceiling_K: float       # material temperature limit the screen uses (thermal_ceiling_K)
     status: str            # "viable" | "tps" | "marginal" | "miss"
     as_substructure: bool  # passed only as metal under an assumed ablator
     failed_checks: tuple[str, ...] = ()

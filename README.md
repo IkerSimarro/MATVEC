@@ -6,7 +6,9 @@ lifetime). It computes the aerodynamic heating and structural load, checks
 each of the 97 aerospace materials in its database against them, and
 reports which are viable, which are marginal, and why the rest fail.
 
-**[Live demo](https://matvec.streamlit.app)** · [How it works](#how-it-works)
+**[Live demo](https://matvec.streamlit.app)** · [How it works](#how-it-works) ·
+[Validation](#validation) ·
+[Worked example](#worked-example-sr-71)
 
 <!-- Hero screenshot of the app goes here: docs/img/hero.png -->
 
@@ -55,6 +57,60 @@ an assumed 400 K.
 | Strength at temperature | Tabulated strength vs. temperature per material, interpolated | One curve per material, no A/B-basis distinction | MMPDS-17, *ASM Handbook*, manufacturer data sheets |
 | Creep | $`\mathrm{LMP} = T\,(C + \log_{10} t)`$ → rupture stress from each material's LMP curve | Constant temperature $`T_w`$ for the whole design lifetime | Larson & Miller (1952), *Trans. ASME* 74 |
 | Transient soak (flights < 300 s) | 1D heat equation through the panel, explicit or Crank–Nicolson | Insulated back face (worst case) | Patankar (1980); Crank & Nicolson (1947) |
+
+---
+
+## Validation
+
+MATVEC was run on six vehicles whose materials are well documented, each at
+its peak condition. The question is whether the material actually flown
+survives MATVEC's screen.
+
+![MATVEC wall temperature vs. the limit of the material each vehicle flew](docs/img/validation.png)
+
+| Vehicle | Material flown | MATVEC result |
+|---|---|---|
+| SR-71 Blackbird (M3.2) | Titanium alloys | ✓ `Ti-5Al-2.5Sn` viable, #1 of 2 |
+| X-15 (M6.7) | Inconel X-750 | ✓ viable only as structure under an assumed heat shield |
+| Concorde (M2.04) | Al 2618 (not in the database) | ⚠ `2219-T87` marginal: limit inside the band |
+| Apollo CM (M22) | AVCOAT ablator | ✓ heat-shield list, +2090 K margin |
+| Space Shuttle (M25) | RCC + tiles | ✓ heat-shield list, limit inside the band |
+| CFM56-class turbine blade | Single-crystal nickel | ✗ `CMSX-4` fails: blade cooling is not modelled |
+
+**4 of 6 strong matches, 1 marginal, 1 miss.** Two of the strong matches are
+weaker than they look (X-15 and Shuttle), and the turbine miss is a real
+gap, not a tuning problem. [VALIDATION.md](VALIDATION.md) has the method,
+sources and a paragraph per vehicle. The table and figure are regenerated
+by `scripts/run_validation.py` and `scripts/make_readme_figures.py`.
+
+---
+
+## Worked example: SR-71
+
+The bundled SR-71 preset: Mach 3.2 at 25 km, 30,600 kg, 2.5 g, 3,000 h design
+lifetime.
+
+1. **Atmosphere.** At 25 km, $`T_\infty`$ = 221.7 K; Mach 3.2 is V = 955 m/s.
+2. **Wall temperature.** Below Mach 5, so the recovery-temperature model:
+   $`T_w`$ = 607 K nominal, 516–699 K with the ±15 % band. The screen uses
+   699 K as the worst case.
+3. **Required stress.** The mechanical term is 0.028 MPa, so $`\sigma_{req}`$
+   is almost all thermal stress and depends on each material's stiffness and
+   expansion.
+4. **Screen.**
+
+| Material | Temperature limit | $`\sigma_{req}`$ | Strength at 607 K | Verdict | Why |
+|---|---|---|---|---|---|
+| Ti-5Al-2.5Sn | 755 K | 160 MPa | 585 MPa | **viable** | Limit clears the 699 K worst case; creep passes at 3,000 h |
+| Ti-6Al-4V | 625 K | 151 MPa | 655 MPa | **marginal** | Limit clears 607 K nominal but not 699 K worst case |
+| 2024-T3 | 423 K | 262 MPa | 90 MPa | **not viable** | Limit is far below even the nominal 607 K; strength and creep also fail |
+
+Of the 97 materials, 2 are viable, 6 marginal and 49 not viable. The other
+40 (heat-shield materials, ultra-high-temperature ceramics, polymer
+composites, refractory metals and general engineering materials) are
+filtered out up front for an aircraft in this regime. The real SR-71 was
+mostly the β-titanium alloy Ti-13V-11Cr-3Al, which is not in the database;
+MATVEC lands in the right family.
 
 ---
 
