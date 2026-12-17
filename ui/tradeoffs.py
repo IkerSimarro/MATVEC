@@ -1,8 +1,8 @@
 """Trade-offs tab: Pareto front, sensitivity sweep and a property-
 similarity cross-check.
 
-pareto_frame is a pure function (tests/test_ui_tradeoffs.py); the
-charts come from ui/charts.py.
+pareto_frame and tradeoff_frame are pure functions
+(tests/test_ui_tradeoffs.py); the charts come from ui/charts.py.
 """
 
 from __future__ import annotations
@@ -68,6 +68,54 @@ def pareto_frame(pareto, *, under_heat_shield: bool = False) -> tuple[pd.DataFra
     return df, dropped
 
 
+def _signed(value: float, decimals: int) -> str:
+    """+15.9, −200 (a real minus sign), and 0 without a sign."""
+    text = f"{value:+.{decimals}f}"
+    if float(text) == 0:
+        text = f"{0:.{decimals}f}"
+    return text.replace("-", "−")
+
+
+def _cost_change(ratio: float | None) -> str:
+    if ratio is None:
+        return "—"
+    if 0.9 <= ratio <= 1.1:
+        return "about the same"
+    if ratio > 1.0:
+        return f"{ratio:.1f}× more"
+    return f"{1.0 / ratio:.1f}× less"
+
+
+def tradeoff_frame(rows: list) -> pd.DataFrame:
+    """One row per pair of neighbouring front members (core/pareto.py
+    TradeOff): what changes when choosing the heavier one instead."""
+    return pd.DataFrame(
+        [
+            {
+                "Choose": r.choose,
+                "Instead of": r.instead_of,
+                "Weight": f"{_signed(r.weight_pct, 1)} %",
+                "Service temperature": f"{_signed(r.service_temp_K, 0)} K",
+                "Strength": ("—" if r.strength_pct is None
+                             else f"{_signed(r.strength_pct, 0)} %"),
+                "Cost": _cost_change(r.cost_ratio),
+            }
+            for r in rows
+        ],
+        columns=["Choose", "Instead of", "Weight", "Service temperature",
+                 "Strength", "Cost"],
+    )
+
+
+_TRADEOFF_HELP = {
+    "Weight": "Density change, as a percentage of the lighter material's.",
+    "Service temperature": "Change in service temperature in air.",
+    "Strength": "Change in strength at the reference temperature.",
+    "Cost": "Price per kg compared; within 10 % counts as about the same. "
+            "Order of magnitude only.",
+}
+
+
 def _show_front(pareto, *, under_heat_shield: bool) -> None:
     df, dropped = pareto_frame(pareto, under_heat_shield=under_heat_shield)
     if df.empty:
@@ -79,10 +127,15 @@ def _show_front(pareto, *, under_heat_shield: bool) -> None:
     )
     if dropped:
         st.caption(f"Not shown, zero for every member: {', '.join(dropped).lower()}.")
-    notes = (pareto.trade_off_descriptions_substrate if under_heat_shield
-             else pareto.trade_off_descriptions)
-    if notes:
-        st.markdown("\n".join(f"- {note}" for note in notes))
+    rows = pareto.trade_offs_substrate if under_heat_shield else pareto.trade_offs
+    if rows:
+        st.caption("Trade-offs between neighbours: each row moves to the "
+                   "next heavier material on the front.")
+        st.dataframe(
+            tradeoff_frame(rows), hide_index=True, width="stretch",
+            column_config={name: st.column_config.TextColumn(help=text)
+                           for name, text in _TRADEOFF_HELP.items()},
+        )
 
 
 def show_pareto(pareto) -> None:

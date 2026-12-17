@@ -82,6 +82,43 @@ class TestParetoFrontProperties(unittest.TestCase):
             self.assertGreaterEqual(len(self.pareto.trade_off_descriptions), 1)
 
 
+class TestTradeOffRows(unittest.TestCase):
+    """Trade-offs between neighbouring front members: structured rows for
+    the on-screen table, and the sentences the PDF report prints."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pareto, _ = _pareto_for(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
+
+    def test_sr71_sentences_unchanged(self):
+        # The PDF wording, pinned word for word.
+        self.assertEqual(self.pareto.trade_off_descriptions, [
+            "Choosing Hi-Nicalon SiC/SiC CMC over C/SiC CMC adds 15.9% weight "
+            "but loses 200 K of thermal margin and gains 8% structural strength "
+            "and costs 1.2x more.",
+            "Choosing Oxide/Oxide CMC over Hi-Nicalon SiC/SiC CMC adds 11.8% "
+            "weight but loses 100 K of thermal margin and loses 37% structural "
+            "strength and costs 1.7x less.",
+            "Choosing Nextel 610/alumina CMC over Oxide/Oxide CMC adds 8.8% "
+            "weight but loses 100 K of thermal margin and gains 31% structural "
+            "strength.",
+            "Choosing Ti-6Al-4V over Nextel 610/alumina CMC adds 42.9% weight "
+            "but loses 748 K of thermal margin and gains 160% structural "
+            "strength and costs 33.3x less.",
+        ])
+
+    def test_sr71_trade_off_rows(self):
+        rows = self.pareto.trade_offs
+        self.assertEqual(len(rows), len(self.pareto.trade_off_descriptions))
+        first = rows[0]
+        self.assertEqual(first.choose, "Hi-Nicalon SiC/SiC CMC")
+        self.assertEqual(first.instead_of, "C/SiC CMC")
+        self.assertAlmostEqual(first.weight_pct, 15.9, places=1)
+        self.assertEqual(first.service_temp_K, -200)
+        self.assertAlmostEqual(first.strength_pct, 8, places=0)
+        self.assertEqual(first.cost_ratio, 2500 / 2000)  # $/kg; printed as 1.2x
+
+
 # ---------------------------------------------------------------------------
 # TestParetoReferenceVehicles — 4 tests
 # ---------------------------------------------------------------------------

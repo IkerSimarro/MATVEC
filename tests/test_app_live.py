@@ -367,6 +367,12 @@ class TestPageLayout(unittest.TestCase):
         at = _run_with_category_override("turbine")
         self.assertEqual(len(at.get("vega_lite_chart")), 1)
 
+    def test_tradeoffs_shown_as_a_table(self):
+        at = _run_default()
+        tables = [d.value for d in at.dataframe]
+        self.assertTrue(any("Instead of" in df.columns for df in tables))
+        self.assertFalse(any(m.value.startswith("- Choosing") for m in at.markdown))
+
     def test_tradeoffs_tab_has_property_cross_check(self):
         at = _run_default()
         labels = [e.label for e in at.expander]

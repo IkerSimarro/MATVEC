@@ -5,7 +5,9 @@ import unittest
 from core.api import run_session
 from core.session import SessionSchema
 
-from ui.tradeoffs import PARETO_COLUMNS, pareto_frame
+from core.pareto import TradeOff
+
+from ui.tradeoffs import PARETO_COLUMNS, pareto_frame, tradeoff_frame
 
 
 def _run(category: str):
@@ -78,3 +80,32 @@ class TestZeroInputsNote(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTradeoffFrame(unittest.TestCase):
+    """One row per pair of neighbouring front members."""
+
+    def test_tradeoff_frame_formats(self):
+        rows = [
+            TradeOff("Hi-Nicalon SiC/SiC CMC", "C/SiC CMC", weight_pct=15.909,
+                     service_temp_K=-200.0, strength_pct=8.2, cost_ratio=1.25),
+            TradeOff("B", "A", weight_pct=-7.25, service_temp_K=40.0,
+                     strength_pct=None, cost_ratio=1.0),
+            TradeOff("C", "B", weight_pct=3.0, service_temp_K=0.0,
+                     strength_pct=-37.4, cost_ratio=0.6),
+            TradeOff("D", "C", weight_pct=1.0, service_temp_K=10.0,
+                     strength_pct=2.0, cost_ratio=None),
+        ]
+        df = tradeoff_frame(rows)
+        self.assertEqual(list(df.columns), ["Choose", "Instead of", "Weight",
+                                            "Service temperature", "Strength", "Cost"])
+        self.assertEqual(df.iloc[0].tolist(), [
+            "Hi-Nicalon SiC/SiC CMC", "C/SiC CMC", "+15.9 %", "−200 K", "+8 %",
+            "1.2× more"])
+        self.assertEqual(df.iloc[1].tolist()[2:], ["−7.2 %", "+40 K", "—", "about the same"])
+        self.assertEqual(df.iloc[2].tolist()[2:], ["+3.0 %", "0 K", "−37 %", "1.7× less"])
+        self.assertEqual(df["Cost"][3], "—")
+
+    def test_empty_rows_give_empty_frame(self):
+        self.assertTrue(tradeoff_frame([]).empty)
+

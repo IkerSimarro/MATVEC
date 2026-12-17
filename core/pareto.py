@@ -46,6 +46,27 @@ from .materials_db import get_strength_at_temperature
 # ---------------------------------------------------------------------------
 
 @dataclass
+class TradeOff:
+    """What changes when moving from one Pareto-front member to the next
+    heavier one (``instead_of`` -> ``choose``).
+
+    ``weight_pct``: density change, % of the lighter material's.
+    ``service_temp_K``: change in service temperature in air, K.
+    ``strength_pct``: change in strength at the reference temperature, %;
+    None when the lighter material has no strength there.
+    ``cost_ratio``: price per kg of ``choose`` over ``instead_of``; None
+    when either price is missing.
+    """
+
+    choose: str
+    instead_of: str
+    weight_pct: float
+    service_temp_K: float
+    strength_pct: float | None
+    cost_ratio: float | None
+
+
+@dataclass
 class ParetoResult:
     """Result of a multi-objective Pareto front computation.
 
@@ -68,7 +89,7 @@ class ParetoResult:
     # Direct-exposure partition (primary structure sees T_wall)
     pareto_front: list            # MaterialCandidates on the direct-exposure front
     dominated: list               # direct-exposure dominated set
-    trade_off_descriptions: list  # direct-exposure trade-off narratives
+    trade_off_descriptions: list  # direct-exposure trade-off narratives (PDF)
     objective_names: list = field(
         default_factory=lambda: [
             "Weight", "Thermal", "Structural", "Availability", "Cost",
@@ -108,6 +129,11 @@ class ParetoResult:
     # ``pareto_front_substrate``. Empty when the front is empty.
     estimated_cost_usd: list = field(default_factory=list)
     estimated_cost_usd_substrate: list = field(default_factory=list)
+
+    # The trade-offs behind the descriptions above, one TradeOff per
+    # description and in the same order (the UI shows them as a table).
+    trade_offs: list = field(default_factory=list)
+    trade_offs_substrate: list = field(default_factory=list)
 
     # Cost ceiling used to normalise the cost-penalty objective. Echoed
     # back on the result so reporters can display "Budget: $Xk" without
@@ -213,41 +239,28 @@ _OBJ_UNITS = [
 ]
 
 
-def _format_cost_ratio(cost_a: float, cost_b: float) -> str | None:
+def _format_cost_ratio(ratio: float | None) -> str | None:
     """Return a human-readable 'costs Xx more/less' fragment, or None
     when the comparison is not informative.
 
-    Returns ``None`` when either side is zero (exotic/2D unpriced entry
+    Returns ``None`` when a price is missing (exotic/2D unpriced entry
     slipped through), or when the ratio is within [0.9, 1.1] — noise-
     level differences shouldn't clutter the narrative.
     """
-    if cost_a <= 0 or cost_b <= 0:
-        return None
-    ratio = cost_b / cost_a
-    if 0.9 <= ratio <= 1.1:
+    if ratio is None or 0.9 <= ratio <= 1.1:
         return None
     if ratio > 1.0:
         return f"costs {ratio:.1f}x more"
     return f"costs {1.0 / ratio:.1f}x less"
 
 
-def _generate_trade_offs(
+def _trade_off_rows(
     front_candidates: list,
     front_objectives: np.ndarray,
     T_ref_K: float,
-    sigma_req_MPa: float,
-    vehicle_mass_kg: float = 0.0,
-) -> list[str]:
-    """Generate plain-language trade-off descriptions between adjacent Pareto points.
-
-    Adjacent means sorted by f1 (weight) ascending. Every narrative now
-    carries a cost-delta tail ("...and costs 4.2x more.") when the two
-    candidates have materially different cost_usd_per_kg.
-
-    ``vehicle_mass_kg`` is accepted for forward compatibility (so we can
-    later say "$120k more for the same margin") but the narrative itself
-    quotes a ratio, which is robust to mass scaling.
-    """
+) -> list[TradeOff]:
+    """Changes between adjacent Pareto points, sorted by f1 (weight)
+    ascending: each row compares a member with the next heavier one."""
     if len(front_candidates) < 2:
         return []
 
@@ -255,63 +268,64 @@ def _generate_trade_offs(
     order = np.argsort(front_objectives[:, 0])
     sorted_cands = [front_candidates[i] for i in order]
 
-    descriptions: list[str] = []
+    rows: list[TradeOff] = []
     for k in range(len(sorted_cands) - 1):
-        a_name = sorted_cands[k].material.name
-        b_name = sorted_cands[k + 1].material.name
-
         a_mat = sorted_cands[k].material
         b_mat = sorted_cands[k + 1].material
 
-        # Compute meaningful deltas
-        weight_delta_pct = (b_mat.density_kgm3 - a_mat.density_kgm3) / a_mat.density_kgm3 * 100
-        thermal_delta_K = b_mat.service_temp_air_K - a_mat.service_temp_air_K
-
-        parts: list[str] = []
-        if abs(weight_delta_pct) >= 5.0:
-            direction = "adds" if weight_delta_pct > 0 else "saves"
-            parts.append(f"{direction} {abs(weight_delta_pct):.1f}% weight")
-
-        if abs(thermal_delta_K) >= 20.0:
-            direction = "gains" if thermal_delta_K > 0 else "loses"
-            parts.append(f"{direction} {abs(thermal_delta_K):.0f} K of thermal margin")
-
         str_a = get_strength_at_temperature(a_mat, T_ref_K)
         str_b = get_strength_at_temperature(b_mat, T_ref_K)
-        if str_a > 0:
-            str_delta_pct = (str_b - str_a) / str_a * 100
-            if abs(str_delta_pct) >= 5.0:
-                direction = "gains" if str_delta_pct > 0 else "loses"
-                parts.append(f"{direction} {abs(str_delta_pct):.0f}% structural strength")
-
-        # Cost delta — always appended when non-trivial so users can read
-        # the front as a decision artefact, not just a physics ranking.
         cost_a = float(getattr(a_mat, "cost_usd_per_kg", 0.0))
         cost_b = float(getattr(b_mat, "cost_usd_per_kg", 0.0))
-        cost_fragment = _format_cost_ratio(cost_a, cost_b)
-        if cost_fragment is not None:
-            parts.append(cost_fragment)
+        rows.append(TradeOff(
+            choose=b_mat.name,
+            instead_of=a_mat.name,
+            weight_pct=(b_mat.density_kgm3 - a_mat.density_kgm3) / a_mat.density_kgm3 * 100,
+            service_temp_K=b_mat.service_temp_air_K - a_mat.service_temp_air_K,
+            strength_pct=(str_b - str_a) / str_a * 100 if str_a > 0 else None,
+            cost_ratio=cost_b / cost_a if cost_a > 0 and cost_b > 0 else None,
+        ))
+    return rows
 
-        if parts:
-            if len(parts) == 1:
-                desc = f"Choosing {b_name} over {a_name} {parts[0]}"
-            elif len(parts) == 2:
-                desc = (
-                    f"Choosing {b_name} over {a_name} "
-                    f"{parts[0]} but {parts[1]}"
-                )
-            else:
-                # 3+ parts: first two joined with "but", remainder with "and".
-                head = f"{parts[0]} but {parts[1]}"
-                tail = " and ".join(parts[2:])
-                desc = f"Choosing {b_name} over {a_name} {head} and {tail}"
-            descriptions.append(desc + ".")
-        else:
-            descriptions.append(
-                f"{b_name} and {a_name} have similar trade-off profiles."
-            )
 
-    return descriptions
+def _describe(row: TradeOff) -> str:
+    """One plain-language sentence for the PDF report.
+
+    Changes under 5 % (weight, strength) or 20 K (temperature) are left
+    out. The cost fragment is added whenever the prices differ by more
+    than 10 %, so the front reads as a decision, not just a physics
+    ranking.
+    """
+    parts: list[str] = []
+    if abs(row.weight_pct) >= 5.0:
+        direction = "adds" if row.weight_pct > 0 else "saves"
+        parts.append(f"{direction} {abs(row.weight_pct):.1f}% weight")
+
+    if abs(row.service_temp_K) >= 20.0:
+        direction = "gains" if row.service_temp_K > 0 else "loses"
+        parts.append(f"{direction} {abs(row.service_temp_K):.0f} K of thermal margin")
+
+    if row.strength_pct is not None and abs(row.strength_pct) >= 5.0:
+        direction = "gains" if row.strength_pct > 0 else "loses"
+        parts.append(f"{direction} {abs(row.strength_pct):.0f}% structural strength")
+
+    cost_fragment = _format_cost_ratio(row.cost_ratio)
+    if cost_fragment is not None:
+        parts.append(cost_fragment)
+
+    b_name, a_name = row.choose, row.instead_of
+    if not parts:
+        return f"{b_name} and {a_name} have similar trade-off profiles."
+    if len(parts) == 1:
+        desc = f"Choosing {b_name} over {a_name} {parts[0]}"
+    elif len(parts) == 2:
+        desc = f"Choosing {b_name} over {a_name} {parts[0]} but {parts[1]}"
+    else:
+        # 3+ parts: first two joined with "but", remainder with "and".
+        head = f"{parts[0]} but {parts[1]}"
+        tail = " and ".join(parts[2:])
+        desc = f"Choosing {b_name} over {a_name} {head} and {tail}"
+    return desc + "."
 
 
 # ---------------------------------------------------------------------------
@@ -463,6 +477,7 @@ def _compute_partition(
             "front": [],
             "dominated": [],
             "trade_offs": [],
+            "trade_off_rows": [],
             "obj_values": np.empty((0, 5)),
             "mask": np.empty(0, dtype=bool),
             "front_cost_usd": [],
@@ -480,9 +495,7 @@ def _compute_partition(
     front = [c for c, m in zip(candidates, pareto_mask) if m]
     dominated = [c for c, m in zip(candidates, pareto_mask) if not m]
     front_objs = obj_values[pareto_mask]
-    trade_offs = _generate_trade_offs(
-        front, front_objs, T_ref_K, sigma_req_MPa, vehicle_mass_kg,
-    )
+    trade_off_rows = _trade_off_rows(front, front_objs, T_ref_K)
 
     # Estimated USD cost per front member: cost_per_kg * vehicle_mass_kg.
     # Sorted implicitly in the same order as ``front``, which is the
@@ -495,7 +508,8 @@ def _compute_partition(
     return {
         "front": front,
         "dominated": dominated,
-        "trade_offs": trade_offs,
+        "trade_offs": [_describe(row) for row in trade_off_rows],
+        "trade_off_rows": trade_off_rows,
         "obj_values": obj_values,
         "mask": pareto_mask,
         "front_cost_usd": front_cost_usd,
@@ -623,12 +637,14 @@ def compute_pareto(
         pareto_front=direct_results["front"],
         dominated=direct_results["dominated"],
         trade_off_descriptions=direct_results["trade_offs"],
+        trade_offs=direct_results["trade_off_rows"],
         objective_values=direct_results["obj_values"],
         pareto_mask=direct_results["mask"],
         # Substrate
         pareto_front_substrate=substrate_results["front"],
         dominated_substrate=substrate_results["dominated"],
         trade_off_descriptions_substrate=substrate_results["trade_offs"],
+        trade_offs_substrate=substrate_results["trade_off_rows"],
         objective_values_substrate=substrate_results["obj_values"],
         pareto_mask_substrate=substrate_results["mask"],
         # Partition inputs + reference temperatures (for chart regeneration)
