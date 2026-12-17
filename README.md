@@ -12,12 +12,15 @@ reports which are viable, which are marginal, and why the rest fail.
 [Validation](#validation) · [Worked example](#worked-example-sr-71) ·
 [Limitations](#limitations)
 
-![MATVEC on the SR-71 envelope: wall temperature, viable count and main rejection reason, then the ranked materials table](docs/img/hero.png)
+![MATVEC on the SR-71 envelope: example chips and the flight-envelope bar, then wall temperature, viable count and main rejection reason](docs/img/hero.png)
 
-The app puts the answer first: wall temperature, how many materials are
-viable and the main reason the rest fail, then the ranked table with a
-"why" panel per material and a margin map (thermal vs. strength margin
-for every screened material). Tabs below hold the equations with wall
+The main inputs sit in a bar under the title, so changing one and seeing
+the answer move happens on one screen; the rest (emissivity, length,
+lifetime, panel thickness, budget, sensitivity sweep, save / load) are in
+a "More inputs" window. Below the bar the app puts the answer first: wall
+temperature, how many materials are viable and the main reason the rest
+fail, then the ranked table with a "why" panel per material and a margin
+map (thermal vs. strength margin for every screened material). Tabs below hold the equations with wall
 temperature plotted against Mach, per-zone results, trade-offs (Pareto
 front, sensitivity sweep) and the PDF / LaTeX report.
 
@@ -199,8 +202,8 @@ core/                     Physics and screening; no Streamlit imports
   surrogate.py            Nearest neighbours in material-property space
   latex_export.py         LaTeX / PDF report
 ui/                       Streamlit page sections
-  sidebar.py              Inputs and example picker
-  setup_form.py           Flight-envelope inputs and vehicle-category notes
+  envelope_bar.py         Example chips, flight-envelope bar, More inputs window
+  setup_form.py           The bar's envelope inputs and vehicle-category notes
   state.py                Widget defaults, example loading, session JSON
   summary.py              Header, verdict strip, margin map
   materials_table.py      Ranked table, "why" panel, rejection counts
@@ -209,11 +212,13 @@ ui/                       Streamlit page sections
   zones.py                Per-zone tab
   tradeoffs.py            Trade-offs tab: Pareto front, sensitivity, nearest neighbours
   export.py               Export tab: PDF and LaTeX report
+  styles.py               Page CSS (the theme is in .streamlit/config.toml)
 matvec/                   Command-line interface (python -m matvec)
 presets/                  Example envelopes as JSON
 scripts/                  Validation run, README figure, hero screenshot
 tests/                    pytest suite (run by .github/workflows/tests.yml)
 docs/img/                 README images
+static/fonts/             Self-hosted Source Serif 4 and IBM Plex Mono (SIL OFL 1.1)
 VALIDATION.md             Six historical vehicles: method, results, discussion
 ```
 
@@ -224,3 +229,7 @@ VALIDATION.md             Six historical vehicles: method, results, discussion
 Source-available under the [Business Source License 1.1](LICENSE): free for
 non-commercial use (personal, academic, student projects); commercial use
 needs a license. It converts to the MIT License on 2035-05-25.
+
+The fonts in [static/fonts](static/fonts) are not covered by that license:
+they are under the SIL Open Font License 1.1, with the license files
+alongside them.
