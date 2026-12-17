@@ -4,16 +4,12 @@ The summary line is a pure function of the input values, so it is tested
 directly; the window's contents are checked through AppTest.
 """
 
-import os
 import unittest
 from pathlib import Path
 
-os.environ.setdefault("STREAMLIT_SERVER_HEADLESS", "true")
-os.environ.setdefault("STREAMLIT_BROWSER_GATHER_USAGE_STATS", "false")
+from streamlit.testing.v1 import AppTest
 
-from streamlit.testing.v1 import AppTest  # noqa: E402
-
-from ui.envelope_bar import POPUP_KEYS, popup_summary  # noqa: E402
+from ui.envelope_bar import POPUP_KEYS, popup_summary
 
 _APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 

@@ -93,18 +93,18 @@ class TestTradeOffRows(unittest.TestCase):
     def test_sr71_sentences_unchanged(self):
         # The PDF wording, pinned word for word.
         self.assertEqual(self.pareto.trade_off_descriptions, [
-            "Choosing Hi-Nicalon SiC/SiC CMC over C/SiC CMC adds 15.9% weight "
-            "but loses 200 K of thermal margin and gains 8% structural strength "
-            "and costs 1.2x more.",
-            "Choosing Oxide/Oxide CMC over Hi-Nicalon SiC/SiC CMC adds 11.8% "
-            "weight but loses 100 K of thermal margin and loses 37% structural "
-            "strength and costs 1.7x less.",
-            "Choosing Nextel 610/alumina CMC over Oxide/Oxide CMC adds 8.8% "
-            "weight but loses 100 K of thermal margin and gains 31% structural "
-            "strength.",
-            "Choosing Ti-6Al-4V over Nextel 610/alumina CMC adds 42.9% weight "
-            "but loses 748 K of thermal margin and gains 160% structural "
-            "strength and costs 33.3x less.",
+            ("Choosing Hi-Nicalon SiC/SiC CMC over C/SiC CMC adds 15.9% weight "
+             "but loses 200 K of thermal margin and gains 8% structural strength "
+             "and costs 1.2x more."),
+            ("Choosing Oxide/Oxide CMC over Hi-Nicalon SiC/SiC CMC adds 11.8% "
+             "weight but loses 100 K of thermal margin and loses 37% structural "
+             "strength and costs 1.7x less."),
+            ("Choosing Nextel 610/alumina CMC over Oxide/Oxide CMC adds 8.8% "
+             "weight but loses 100 K of thermal margin and gains 31% structural "
+             "strength."),
+            ("Choosing Ti-6Al-4V over Nextel 610/alumina CMC adds 42.9% weight "
+             "but loses 748 K of thermal margin and gains 160% structural "
+             "strength and costs 33.3x less."),
         ])
 
     def test_sr71_trade_off_rows(self):
