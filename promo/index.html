@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MATVEC — 60 s promo</title>
+<style>
+:root{
+  --bg:#0A0D12; --ink:#E9EDF2; --mut:#8D97A7; --dim:#3E4754; --line:#1E2631; --panel:#10151C;
+  --heat:#FF7A2F; --heat2:#FFC15E; --ok:#3FB950; --warn:#E0A81E; --bad:#F2564D;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
+body{font-family:Inter,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;
+  background:radial-gradient(ellipse 120% 90% at 50% 35%,#10161E 0%,#0A0D12 55%,#06080B 100%)}
+.gridbg{position:absolute;inset:0;
+  background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);
+  background-size:60px 60px;background-position:-1px -1px}
+.scene{position:absolute;inset:0;opacity:0}
+.disp{font-family:"Inter Display",Inter,sans-serif}
+.mono{font-family:"JetBrains Mono",monospace}
+.abs{position:absolute}
+
+/* shared scene chrome */
+.step{position:absolute;left:140px;top:96px;font:600 24px/1 "JetBrains Mono",monospace;letter-spacing:.16em;color:var(--heat)}
+.head{position:absolute;left:140px;top:138px;font:700 64px/1.06 "Inter Display",Inter,sans-serif;letter-spacing:-.018em;color:var(--ink)}
+.kicker{font:500 22px/1 "JetBrains Mono",monospace;letter-spacing:.14em;color:var(--mut);text-transform:uppercase}
+
+/* S1 hook */
+#s1 .line1{left:140px;top:178px;font:700 104px/1 "Inter Display";letter-spacing:-.02em}
+#s1 .line1 span{color:var(--mut);font-weight:500}
+#s1 .lab{left:144px;top:362px}
+#s1 .temp{left:132px;top:398px;font:600 260px/1 "JetBrains Mono",monospace;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#s1 .temp small{font-size:120px;letter-spacing:0;margin-left:18px;color:var(--mut)}
+#s1 .scale{left:144px;top:712px;width:1240px;height:70px}
+#s1 .track{position:absolute;left:0;top:0;width:1240px;height:10px;background:#18202A;border-radius:5px;overflow:hidden}
+#s1 .fill{position:absolute;left:0;top:0;height:10px;width:0;border-radius:5px;background:linear-gradient(90deg,#3B7BC4 0%,#C9A64A 45%,#FF7A2F 100%)}
+#s1 .tick{position:absolute;top:18px;font:500 18px/1 "JetBrains Mono";color:var(--dim);transform:translateX(-50%);white-space:nowrap}
+#s1 .tick::before{content:"";position:absolute;left:50%;top:-14px;width:1px;height:8px;background:var(--dim)}
+#s1 .q{left:140px;top:850px;font:600 76px/1.05 "Inter Display";letter-spacing:-.015em}
+#s1 .q b{color:var(--heat);font-weight:700}
+#s1 .glow{left:-200px;right:-200px;bottom:-420px;height:700px;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 50%,rgba(255,110,40,.42) 0%,rgba(255,110,40,.10) 40%,transparent 70%);opacity:0}
+
+/* S2 title */
+#s2 .word{left:132px;top:300px;font:800 260px/1 "Inter Display";letter-spacing:-.035em;color:var(--ink)}
+#s2 .word i{font-style:normal;color:var(--heat)}
+#s2 .sub{left:142px;top:592px;font:500 54px/1.15 "Inter Display";color:var(--ink);letter-spacing:-.01em}
+#s2 .stats{left:142px;top:712px;display:flex;gap:0;font:500 30px/1 "JetBrains Mono";color:var(--mut)}
+#s2 .stats div{padding:0 34px;border-left:1px solid var(--dim)}
+#s2 .stats div:first-child{padding-left:0;border-left:none}
+#s2 .stats b{color:var(--ink);font-weight:600}
+#s2 .pill{left:142px;top:812px;font:600 21px/1 "JetBrains Mono";letter-spacing:.16em;color:var(--heat);border:1.5px solid rgba(255,122,47,.6);padding:12px 18px;border-radius:999px}
+#s2 .rule{left:142px;top:560px;height:2px;width:1640px;background:linear-gradient(90deg,var(--heat),rgba(255,122,47,0) 70%);transform-origin:left}
+
+/* S3 inputs */
+#s3 .rows{left:140px;top:290px;width:480px}
+.inrow{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding:20px 0 18px}
+.inrow:last-child{border-bottom:1px solid var(--line)}
+.inrow .k{font:500 21px/1 "JetBrains Mono";letter-spacing:.12em;color:var(--mut);text-transform:uppercase}
+.inrow .v{font:600 44px/1 "Inter Display";letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.inrow .v small{font-size:28px;color:var(--mut);font-weight:500;margin-left:6px}
+
+/* browser frame */
+.frame{position:absolute;border-radius:14px;overflow:hidden;background:#0E1117;border:1px solid #263142;
+  box-shadow:0 40px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.02)}
+.frame .bar{height:40px;background:#161B23;border-bottom:1px solid #222B37;display:flex;align-items:center;padding:0 16px;gap:8px}
+.frame .bar i{width:12px;height:12px;border-radius:50%;background:#2E3846;display:block}
+.frame .bar span{margin-left:18px;font:500 17px/1 "JetBrains Mono";color:#7D8796;background:#0E1117;border-radius:6px;padding:7px 14px}
+.frame .view{position:relative;overflow:hidden}
+.frame .view img{position:absolute;left:0;top:0;transform-origin:0 0}
+.frame .layer{position:absolute;inset:0}
+
+/* S4 physics */
+#s4 .tbl{left:140px;top:290px;width:1640px}
+.prow{display:grid;grid-template-columns:70px 1fr 360px;align-items:center;border-top:1px solid var(--line);padding:22px 0;position:relative}
+.prow:last-child{border-bottom:1px solid var(--line)}
+.prow .n{font:600 24px/1 "JetBrains Mono";color:var(--dim)}
+.prow .t{font:600 44px/1.05 "Inter Display";letter-spacing:-.01em}
+.prow .m{font:500 21px/1.3 "JetBrains Mono";color:var(--mut);margin-top:10px}
+.prow .val{font:600 56px/1 "JetBrains Mono";text-align:right;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.prow .val small{font-size:28px;color:var(--mut);margin-left:8px;letter-spacing:0}
+.prow .val.muted{font:500 26px/1.2 "JetBrains Mono";color:var(--mut);letter-spacing:0}
+.prow .acc{position:absolute;left:-28px;top:18px;bottom:18px;width:4px;border-radius:2px;background:var(--heat);transform-origin:top}
+
+/* S5 screening */
+#s5 .counter{right:140px;top:96px;text-align:right}
+#s5 .counter .num{font:600 112px/1 "JetBrains Mono";letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#s5 .counter .kicker{margin-top:12px}
+#s5 .gridm{left:140px;top:270px;width:1640px;display:grid;grid-template-columns:repeat(7,1fr);column-gap:14px;row-gap:6px}
+.cell{position:relative;font:500 21px/1 Inter,sans-serif;color:#C9D1DA;padding:9px 10px 10px;white-space:nowrap;overflow:hidden;text-overflow:clip;border-radius:6px;border:1.5px solid transparent}
+.cell .st{position:absolute;left:8px;right:8px;top:50%;height:2px;margin-top:-1px;background:var(--bad);transform:scaleX(0);transform-origin:left}
+#s5 .reason{left:140px;top:970px;width:1640px;height:50px}
+#s5 .reason div{position:absolute;left:0;top:0;font:600 34px/1.2 "Inter Display";opacity:0;white-space:nowrap}
+#s5 .reason div b{font:600 30px/1 "JetBrains Mono";margin-left:16px}
+#s5 .card{left:50%;top:50%;width:1180px;transform:translate(-50%,-50%);text-align:center;opacity:0}
+#s5 .card .big{font:700 92px/1 "Inter Display";letter-spacing:-.02em}
+#s5 .card .big b{color:var(--ok)}
+#s5 .card .names{display:flex;justify-content:center;gap:28px;margin-top:44px}
+#s5 .card .names div{font:600 46px/1 "JetBrains Mono";color:var(--ok);border:2px solid rgba(63,185,80,.55);background:rgba(63,185,80,.08);padding:22px 30px;border-radius:12px}
+#s5 .card .foot{margin-top:44px;font:500 40px/1.2 "Inter Display";color:var(--ink)}
+#s5 .card .foot span{color:var(--mut)}
+#s5 .veil{left:0;top:0;width:1920px;height:1080px;background:rgba(8,10,14,.86);opacity:0}
+
+/* S6 app */
+#s6 .cap{position:absolute;left:24px;bottom:22px;font:600 20px/1 "JetBrains Mono";letter-spacing:.08em;color:var(--ink);background:rgba(10,13,18,.88);border:1px solid #2A3545;padding:12px 16px;border-radius:8px}
+
+/* S7 evidence */
+#s7 .big{left:140px;top:282px;font:700 230px/0.9 "Inter Display";letter-spacing:-.04em}
+#s7 .big span{color:var(--mut);font-weight:500}
+#s7 .bigcap{left:146px;top:510px;width:520px;font:500 34px/1.3 "Inter Display";color:var(--ink)}
+#s7 .tests{left:146px;top:720px;font:600 26px/1.4 "JetBrains Mono";color:var(--mut)}
+#s7 .tests b{color:var(--ok);font-weight:600}
+#s7 .tbl{left:760px;top:286px;width:1020px}
+.erow{display:grid;grid-template-columns:330px 230px 1fr;align-items:center;border-top:1px solid var(--line);padding:22px 0}
+.erow:last-child{border-bottom:1px solid var(--line)}
+.erow.h{padding:0 0 14px;border-top:none}
+.erow.h div{font:500 18px/1 "JetBrains Mono";letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+.erow .veh{font:600 32px/1.1 "Inter Display"}
+.erow .veh small{display:block;font:500 18px/1.2 "JetBrains Mono";color:var(--mut);margin-top:6px}
+.erow .fl{font:500 24px/1.2 Inter;color:#C9D1DA}
+.erow .vd{font:600 25px/1.2 "JetBrains Mono";justify-self:end;text-align:right}
+.erow .vd.ok{color:var(--ok)} .erow .vd.w{color:var(--warn)}
+
+/* S8 close */
+#s8 .word{left:0;width:1920px;top:318px;text-align:center;font:800 200px/1 "Inter Display";letter-spacing:-.035em}
+#s8 .word i{font-style:normal;color:var(--heat)}
+#s8 .url{left:0;width:1920px;top:580px;text-align:center;font:600 60px/1 "Inter Display";color:var(--ink)}
+#s8 .url span{color:var(--heat)}
+#s8 .gh{left:0;width:1920px;top:680px;text-align:center;font:500 32px/1 "JetBrains Mono";color:var(--mut)}
+#s8 .by{left:0;width:1920px;top:850px;text-align:center;font:500 30px/1 Inter;color:var(--mut);letter-spacing:.02em}
+#s8 .by b{color:var(--ink);font-weight:600}
+#black{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="gridbg"></div>
+
+  <!-- S1 HOOK -->
+  <section class="scene" id="s1">
+    <div class="abs glow" id="s1glow"></div>
+    <div class="abs line1" id="s1l1">Mach 3.2 <span>at</span> 25 km</div>
+    <div class="abs lab kicker" id="s1lab">Leading-edge wall temperature</div>
+    <div class="abs temp" id="s1temp"><span id="s1num">222</span><small>K</small></div>
+    <div class="abs scale" id="s1scale">
+      <div class="track"><div class="fill" id="s1fill"></div></div>
+    </div>
+    <div class="abs q" id="s1q">Which of <b>97 materials</b> survive it?</div>
+  </section>
+
+  <!-- S2 TITLE -->
+  <section class="scene" id="s2">
+    <div class="abs word" id="s2word">MATVEC<i>.</i></div>
+    <div class="abs rule" id="s2rule"></div>
+    <div class="abs sub" id="s2sub">Aerospace materials feasibility, in a fraction of a second.</div>
+    <div class="abs stats" id="s2stats">
+      <div><b>97</b> materials</div>
+      <div><b>5</b> physics models</div>
+      <div><b>0.15 s</b> per run</div>
+    </div>
+    <div class="abs pill" id="s2pill">CONCEPT-PHASE SCREENING TOOL</div>
+  </section>
+
+  <!-- S3 INPUTS -->
+  <section class="scene" id="s3">
+    <div class="step" id="s3step">01 — DESCRIBE THE FLIGHT</div>
+    <div class="head" id="s3head">The SR-71’s envelope, in six inputs.</div>
+    <div class="abs rows" id="s3rows">
+      <div class="inrow"><span class="k">Speed</span><span class="v">Mach 3.2</span></div>
+      <div class="inrow"><span class="k">Altitude</span><span class="v">25<small>km</small></span></div>
+      <div class="inrow"><span class="k">Mass</span><span class="v">30,600<small>kg</small></span></div>
+      <div class="inrow"><span class="k">Peak load</span><span class="v">2.5<small>g</small></span></div>
+      <div class="inrow"><span class="k">Design life</span><span class="v">3,000<small>h</small></span></div>
+      <div class="inrow"><span class="k">Vehicle</span><span class="v" style="font-size:36px">Aircraft</span></div>
+    </div>
+    <div class="frame" id="s3frame" style="left:690px;top:290px;width:1090px">
+      <div class="bar"><i></i><i></i><i></i><span>matvec.streamlit.app</span></div>
+      <div class="view" data-src="shots/01_setup.png" data-crop="720,100,3080,1290"></div>
+    </div>
+  </section>
+
+  <!-- S4 PHYSICS -->
+  <section class="scene" id="s4">
+    <div class="step">02 — RUN THE PHYSICS</div>
+    <div class="head">Five models, one pass.</div>
+    <div class="abs tbl" id="s4tbl">
+      <div class="prow"><span class="acc"></span><span class="n">01</span>
+        <div><div class="t">Aerodynamic heating</div><div class="m">Recovery temperature · Sutton–Graves + radiation above Mach 5 · ISA 0–86 km</div></div>
+        <div class="val" style="color:var(--heat)">607<small>K</small></div></div>
+      <div class="prow"><span class="acc"></span><span class="n">02</span>
+        <div><div class="t">Structural loads</div><div class="m">Inertial + dynamic pressure + thermal stress · MIL-HDBK-5 safety factors</div></div>
+        <div class="val">370<small>MPa</small></div></div>
+      <div class="prow"><span class="acc"></span><span class="n">03</span>
+        <div><div class="t">Creep over the design life</div><div class="m">Larson–Miller parameter · catches alloys that survive one flight but not 3,000 h</div></div>
+        <div class="val">3,000<small>h</small></div></div>
+      <div class="prow"><span class="acc"></span><span class="n">04</span>
+        <div><div class="t">Transient heat soak</div><div class="m">1D finite-difference solve through the panel · boost-coast flights</div></div>
+        <div class="val muted">for flights<br>under 300 s</div></div>
+      <div class="prow"><span class="acc"></span><span class="n">05</span>
+        <div><div class="t">Infrared signature</div><div class="m">Wien’s law + Stefan–Boltzmann · peak emission wavelength</div></div>
+        <div class="val">4.77<small>µm</small></div></div>
+    </div>
+  </section>
+
+  <!-- S5 SCREENING -->
+  <section class="scene" id="s5">
+    <div class="step">03 — SCREEN EVERY MATERIAL</div>
+    <div class="head">97 candidates. One envelope.</div>
+    <div class="abs counter"><div class="num" id="s5num">97</div><div class="kicker">still in the running</div></div>
+    <div class="abs gridm" id="s5grid"></div>
+    <div class="abs reason" id="s5reason">
+      <div data-w="regime">Wrong class for a Mach 3 airframe<b style="color:var(--bad)">−40</b></div>
+      <div data-w="hot">Too hot: service ceiling below 607 K<b style="color:var(--bad)">−24</b></div>
+      <div data-w="creep">Creep to rupture within 3,000 h<b style="color:var(--bad)">−5</b></div>
+      <div data-w="heavy">Too heavy for an aircraft: over 5,000 kg/m³<b style="color:var(--bad)">−20</b></div>
+      <div data-w="marginal">Marginal: margin too thin at the worst case<b style="color:var(--warn)">−6</b></div>
+      <div data-w="viable" style="color:var(--ok)">Pass every check<b style="color:var(--ok)">2</b></div>
+    </div>
+    <div class="abs veil" id="s5veil"></div>
+    <div class="abs card" id="s5card">
+      <div class="big"><b>2</b> of 97 pass every check</div>
+      <div class="names"><div>Ti-5Al-2.5Sn</div><div>Ti-6Al-2Sn-4Zr-2Mo</div></div>
+      <div class="foot">Both titanium. <span>The real SR-71 was built from titanium.</span></div>
+    </div>
+  </section>
+
+  <!-- S6 APP -->
+  <section class="scene" id="s6">
+    <div class="step">04 — READ THE RESULTS</div>
+    <div class="head">Ranked by margin, with trade-offs and a PDF report.</div>
+    <div class="frame" id="s6frame" style="left:140px;top:290px;width:1640px">
+      <div class="bar"><i></i><i></i><i></i><span>matvec.streamlit.app</span></div>
+      <div class="view" id="s6view" style="height:700px">
+        <div class="layer" id="s6a" data-src="shots/03_viable.png" data-crop="700,60,3100,1380"></div>
+        <div class="layer" id="s6b" data-src="shots/04_trade_top.png" data-crop="700,300,3100,1620"></div>
+        <div class="cap" id="s6capa">VIABLE LIST · THERMAL, STRENGTH AND CREEP MARGINS · PER-ZONE PICKS</div>
+        <div class="cap" id="s6capb">PARETO FRONT · WEIGHT · THERMAL · STRENGTH · AVAILABILITY · COST</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- S7 EVIDENCE -->
+  <section class="scene" id="s7">
+    <div class="step">05 — CHECKED AGAINST HISTORY</div>
+    <div class="head">Does it pick what engineers actually flew?</div>
+    <div class="abs big" id="s7big">5<span>/6</span></div>
+    <div class="abs bigcap" id="s7cap">historical vehicles where the material actually flown makes MATVEC’s list.</div>
+    <div class="abs tests" id="s7tests"><b>490</b> automated tests passing<br>Sources cited in VALIDATION.md</div>
+    <div class="abs tbl" id="s7tbl">
+      <div class="erow h"><div>Vehicle</div><div>Flown</div><div style="justify-self:end">MATVEC</div></div>
+      <div class="erow"><div class="veh">SR-71 Blackbird<small>Mach 3.2 · 25 km</small></div><div class="fl">Titanium</div><div class="vd ok">✓ #1 viable</div></div>
+      <div class="erow"><div class="veh">X-15<small>Mach 6.7 · 30 km</small></div><div class="fl">Inconel X-750</div><div class="vd ok">✓ viable</div></div>
+      <div class="erow"><div class="veh">Concorde<small>Mach 2.04 · 18 km</small></div><div class="fl">2xxx aluminium</div><div class="vd w">⚠ marginal</div></div>
+      <div class="erow"><div class="veh">Apollo CM<small>Mach 22 · 70 km</small></div><div class="fl">AVCOAT ablator</div><div class="vd ok">✓ #1 heat shield</div></div>
+      <div class="erow"><div class="veh">Space Shuttle<small>Mach 25 · 80 km</small></div><div class="fl">RCC</div><div class="vd ok">✓ heat shield</div></div>
+      <div class="erow"><div class="veh">CFM56 turbine blade<small>hot section</small></div><div class="fl">CMSX-4</div><div class="vd ok">✓ viable</div></div>
+    </div>
+  </section>
+
+  <!-- S8 CLOSE -->
+  <section class="scene" id="s8">
+    <div class="abs word" id="s8word">MATVEC<i>.</i></div>
+    <div class="abs url" id="s8url">Try it at <span>matvec.streamlit.app</span></div>
+    <div class="abs gh" id="s8gh">github.com/ikersimarro/matvec</div>
+    <div class="abs by" id="s8by">Built by <b>Iker Simarro</b></div>
+  </section>
+
+  <div id="black"></div>
+</div>
+
+<script src="materials.js"></script>
+<script>
+// ---------------------------------------------------------------------------
+// Deterministic timeline: every animation is paused; seek(t) sets the clock.
+// ---------------------------------------------------------------------------
+const DURATION = 60;
+const ANIMS = [];
+const HOOKS = [];
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+const $ = s => document.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+function anim(el, t0, dur, kf, opt = {}) {
+  const a = el.animate(kf, { delay: t0 * 1000, duration: dur * 1000,
+    fill: opt.fill || 'both', easing: opt.ease || EASE });
+  a.pause(); ANIMS.push(a); return a;
+}
+// first animation on a property: fill both; later ones: fill forwards
+function rise(el, t, d = .7, dy = 28) {
+  return anim(el, t, d, [{ opacity: 0, transform: `translateY(${dy}px)` }, { opacity: 1, transform: 'none' }]);
+}
+function fadeIn(el, t, d = .5) { return anim(el, t, d, [{ opacity: 0 }, { opacity: 1 }]); }
+function fadeOut(el, t, d = .4) { return anim(el, t, d, [{ opacity: 1 }, { opacity: 0 }], { fill: 'forwards' }); }
+function scene(id, tin, tout, fi = .45, fo = .4) {
+  const el = document.getElementById(id);
+  fadeIn(el, tin, fi); fadeOut(el, tout - fo, fo);
+  return el;
+}
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const easeOut = p => 1 - Math.pow(1 - p, 3);
+const easeInOut = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+
+// screenshot crops: data-crop="x0,y0,x1,y1" in source pixels
+function setupCrop(view, height) {
+  const [x0, y0, x1, y1] = view.dataset.crop.split(',').map(Number);
+  const W = view.parentElement.clientWidth || view.clientWidth;
+  const s = W / (x1 - x0);
+  const H = height || Math.round((y1 - y0) * s);
+  if (!height) view.style.height = H + 'px';
+  const img = new Image();
+  img.src = view.dataset.src;
+  img.style.width = (3200 * s) + 'px';
+  img.style.left = (-x0 * s) + 'px';
+  img.style.top = (-y0 * s) + 'px';
+  view.appendChild(img);
+  return img;
+}
+
+// ---------------------------------------------------------------------------
+// Build the materials grid
+// ---------------------------------------------------------------------------
+const grid = $('#s5grid');
+const COLS = 7;
+// lay out column-major by category so families stay together
+const rows = Math.ceil(MATS.length / COLS);
+const ordered = new Array(rows * COLS).fill(null);
+MATS.forEach((m, i) => { const c = Math.floor(i / rows), r = i % rows; ordered[r * COLS + c] = m; });
+ordered.forEach(m => {
+  const d = document.createElement('div');
+  d.className = 'cell';
+  if (m) { d.textContent = m.label; d.dataset.reason = m.reason; const st = document.createElement('span'); st.className = 'st'; d.appendChild(st); }
+  grid.appendChild(d);
+});
+
+// ---------------------------------------------------------------------------
+// Timeline
+// ---------------------------------------------------------------------------
+function build() {
+  // S1 HOOK 0 – 6.2
+  scene('s1', 0.0, 6.2, .3, .4);
+  rise($('#s1l1'), 0.25, .8);
+  fadeIn($('#s1lab'), 0.85, .5);
+  rise($('#s1temp'), 0.85, .6, 18);
+  fadeIn($('#s1scale'), 0.95, .5);
+  anim($('#s1glow'), 0.9, 2.6, [{ opacity: 0 }, { opacity: 1 }], { ease: 'linear' });
+  rise($('#s1q'), 3.75, .8);
+  // ticks
+  const sc = $('#s1scale');
+  for (let T = 200; T <= 1000; T += 100) {
+    const t = document.createElement('div'); t.className = 'tick';
+    t.style.left = ((T - 200) / 800 * 1240) + 'px'; t.textContent = T + ' K'; sc.appendChild(t);
+  }
+  HOOKS.push(t => {
+    const p = easeInOut(clamp((t - 1.0) / 2.4));
+    const T = 222 + (607 - 222) * p;
+    $('#s1num').textContent = Math.round(T);
+    $('#s1fill').style.width = ((T - 200) / 800 * 1240) + 'px';
+    // ink -> heat
+    const a = [233, 237, 242], b = [255, 122, 47];
+    const c = a.map((v, i) => Math.round(v + (b[i] - v) * p));
+    $('#s1num').style.color = `rgb(${c})`;
+  });
+
+  // S2 TITLE 6.2 – 10.6
+  scene('s2', 6.2, 10.6, .35, .4);
+  anim($('#s2word'), 6.35, .9, [{ opacity: 0, clipPath: 'inset(0 100% 0 0)', transform: 'translateX(-20px)' },
+                                 { opacity: 1, clipPath: 'inset(0 0% 0 0)', transform: 'none' }]);
+  anim($('#s2rule'), 6.9, .9, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }]);
+  rise($('#s2sub'), 7.1, .7, 20);
+  rise($('#s2stats'), 7.7, .7, 20);
+  rise($('#s2pill'), 8.3, .6, 14);
+
+  // S3 INPUTS 10.6 – 17.6
+  scene('s3', 10.6, 17.6);
+  rise($('#s3step'), 10.75, .5, 12);
+  rise($('#s3head'), 10.9, .6, 18);
+  $$('#s3rows .inrow').forEach((r, i) => rise(r, 11.5 + i * .32, .55, 16));
+  rise($('#s3frame'), 11.6, .9, 40);
+  anim($('#s3frame .view img') || $('#s3frame .view'), 11.6, 6.0,
+       [{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }], { ease: 'linear' });
+
+  // S4 PHYSICS 17.6 – 28.8
+  scene('s4', 17.6, 28.8);
+  $$('#s4tbl .prow').forEach((r, i) => {
+    const t = 18.3 + i * 1.25;
+    rise(r, t, .6, 18);
+    const acc = r.querySelector('.acc');
+    anim(acc, t + .15, .5, [{ transform: 'scaleY(0)', opacity: 1 }, { transform: 'scaleY(1)', opacity: 1 }]);
+    anim(acc, t + 1.1, .6, [{ opacity: 1 }, { opacity: .25 }], { fill: 'forwards' });
+  });
+
+  // S5 SCREEN 28.8 – 41.6
+  scene('s5', 28.8, 41.6);
+  const cells = $$('#s5grid .cell').filter(c => c.dataset.reason);
+  cells.forEach((c, i) => anim(c, 29.2 + (i % 7) * .05 + Math.floor(i / 7) * .025, .45,
+                                [{ opacity: 0 }, { opacity: 1 }]));
+  const waves = [
+    ['regime', 30.4], ['hot', 32.0], ['creep', 33.6], ['heavy', 34.9], ['marginal', 36.4], ['viable', 37.8],
+  ];
+  let remaining = 97;
+  const steps = [];
+  waves.forEach(([w, t], wi) => {
+    const lab = $(`#s5reason [data-w="${w}"]`);
+    const next = waves[wi + 1];
+    rise(lab, t, .4, 10);
+    if (next) fadeOut(lab, next[1] - .25, .25);
+    const hit = cells.filter(c => c.dataset.reason === w);
+    if (w !== 'viable') { remaining -= hit.length; steps.push([t + .2, t + .9, remaining + hit.length, remaining]); }
+    hit.forEach((c, k) => {
+      const j = t + .1 + (k % 9) * .045 + Math.floor(k / 9) * .03;
+      const st = c.querySelector('.st');
+      if (w === 'viable') {
+        anim(c, j, .5, [{ color: '#C9D1DA', borderColor: 'transparent', backgroundColor: 'rgba(63,185,80,0)' },
+                        { color: '#5BD46D', borderColor: 'rgba(63,185,80,.85)', backgroundColor: 'rgba(63,185,80,.12)' }]);
+      } else if (w === 'marginal') {
+        anim(c, j, .35, [{ color: '#C9D1DA' }, { color: '#E0A81E' }]);
+        anim(c, j + .7, .5, [{ color: '#E0A81E' }, { color: '#5A5236' }], { fill: 'forwards' });
+      } else {
+        anim(st, j, .35, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }]);
+        anim(c, j, .3, [{ color: '#C9D1DA' }, { color: '#F2564D' }]);
+        anim(c, j + .55, .5, [{ color: '#F2564D' }, { color: '#353D48' }], { fill: 'forwards' });
+        anim(st, j + .55, .5, [{ opacity: 1 }, { opacity: .35 }]);
+      }
+    });
+  });
+  HOOKS.push(t => {
+    let v = 97;
+    for (const [a, b, from, to] of steps) {
+      if (t >= a) v = Math.round(from + (to - from) * easeOut(clamp((t - a) / (b - a))));
+    }
+    $('#s5num').textContent = v;
+    $('#s5num').style.color = v <= 2 ? '#5BD46D' : '#E9EDF2';
+  });
+  fadeIn($('#s5veil'), 38.9, .6);
+  anim($('#s5card'), 39.0, .7, [{ opacity: 0, transform: 'translate(-50%,-46%)' }, { opacity: 1, transform: 'translate(-50%,-50%)' }]);
+
+  // S6 APP 41.6 – 48.6
+  scene('s6', 41.6, 48.6);
+  rise($('#s6frame'), 41.8, .8, 40);
+  anim($('#s6a'), 41.6, 3.9, [{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }], { ease: 'linear' });
+  fadeIn($('#s6capa'), 42.4, .4); fadeOut($('#s6capa'), 44.9, .3);
+  fadeIn($('#s6b'), 45.0, .6);
+  anim($('#s6b'), 45.0, 3.6, [{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], { ease: 'linear', fill: 'forwards' });
+  fadeIn($('#s6capb'), 45.4, .4);
+
+  // S7 EVIDENCE 48.6 – 55.0
+  scene('s7', 48.6, 55.0);
+  rise($('#s7big'), 48.9, .8, 30);
+  rise($('#s7cap'), 49.3, .7, 16);
+  $$('#s7tbl .erow').forEach((r, i) => rise(r, 49.2 + i * .28, .5, 12));
+  rise($('#s7tests'), 51.4, .6, 12);
+
+  // S8 CLOSE 55.0 – 60
+  scene('s8', 55.0, 60.0, .45, .01);
+  anim($('#s8word'), 55.15, .9, [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }]);
+  rise($('#s8url'), 55.8, .7, 16);
+  rise($('#s8gh'), 56.2, .6, 12);
+  rise($('#s8by'), 56.7, .6, 12);
+  anim($('#black'), 59.1, .9, [{ opacity: 0 }, { opacity: 1 }], { ease: 'linear' });
+}
+
+window.seek = t => { for (const a of ANIMS) a.currentTime = t * 1000; for (const h of HOOKS) h(t); };
+window.ready = (async () => {
+  // crops need layout, so build them first
+  $$('.view[data-src]').forEach(v => setupCrop(v));
+  $$('.layer[data-src]').forEach(v => setupCrop(v, 700));
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+  build();
+  seek(0);
+  return { duration: DURATION };
+})();
+
+// live preview: ?t=12.3 jumps there; ?play plays in real time
+const q = new URLSearchParams(location.search);
+window.ready.then(() => {
+  if (q.has('t')) seek(parseFloat(q.get('t')));
+  if (q.has('play')) { const t0 = performance.now(); const tick = () => { const t = (performance.now() - t0) / 1000 % DURATION; seek(t); requestAnimationFrame(tick); }; tick(); }
+});
+</script>
+</body>
+</html>
