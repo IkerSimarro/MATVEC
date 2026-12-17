@@ -373,6 +373,19 @@ class TestPageLayout(unittest.TestCase):
         self.assertTrue(any("Instead of" in df.columns for df in tables))
         self.assertFalse(any(m.value.startswith("- Choosing") for m in at.markdown))
 
+    def test_sensitivity_margin_label(self):
+        """The sweep's headline figure says what it is: the smaller of the
+        two margins (core/sensitivity.py _candidate_min_margin)."""
+        at = AppTest.from_file(_APP_PATH, default_timeout=60)
+        at.session_state["run_sensitivity"] = True
+        at.session_state["sens_n_samples"] = 3
+        at.run()
+        self.assertEqual(list(at.exception), [])
+        self.assertIn("Smallest margin, Ti-5Al-2.5Sn", [m.label for m in at.metric])
+        self.assertTrue(any(
+            "Smaller of thermal margin ÷ wall temperature and strength margin"
+            in c.value for c in at.caption))
+
     def test_tradeoffs_tab_has_property_cross_check(self):
         at = _run_default()
         labels = [e.label for e in at.expander]

@@ -197,11 +197,13 @@ def show_sensitivity(sensitivity: SensitivityResult | None) -> None:
     )
     left, right = st.columns([1, 2])
     left.metric(
-        f"Nominal margin, {sensitivity.top_material_name}",
+        f"Smallest margin, {sensitivity.top_material_name}",
         f"{sensitivity.baseline_min_margin:+.0%}",
-        help="The smaller of thermal margin ÷ wall temperature and strength "
-             "margin, for the first material in the ranking.",
     )
+    left.caption("Smaller of thermal margin ÷ wall temperature and strength "
+                 "margin, at the nominal inputs, for the first material in "
+                 "the ranking. The chart shows the largest change each input "
+                 "causes in it.")
     with right:
         if sensitivity.tornado_data:
             st.altair_chart(tornado_chart(sensitivity.tornado_data), width="stretch")
