@@ -64,6 +64,11 @@ def current_category(state) -> str:
     return _inferred_category(state) if override == "__auto__" else override
 
 
+# Allowed range of each speed box. ui/envelope_bar.py keeps the hidden
+# box's value inside its range too.
+MACH_RANGE = (0.05, 25.0)
+SPEED_KMH_RANGE = (18.0, 30_000.0)
+
 # Column widths of the bar: category, speed, altitude, mass, nose radius,
 # load, flight time; a hot-section column is added for turbines.
 _BAR_WIDTHS = [1.9, 0.95, 1.0, 1.1, 1.1, 0.85, 1.0]
@@ -102,13 +107,14 @@ def render_envelope_inputs() -> dict:
 
     if s.get("vel_mode", "Mach") == "Mach":
         mach = cols[1].number_input(
-            "Mach", min_value=0.05, max_value=25.0, step=0.05,
+            "Mach", min_value=MACH_RANGE[0], max_value=MACH_RANGE[1], step=0.05,
             format="%.2f", key="mach",
         )
         speed_kmh = None
     else:
         speed_kmh = cols[1].number_input(
-            "Speed (km/h)", min_value=18.0, max_value=30000.0, step=10.0,
+            "Speed (km/h)", min_value=SPEED_KMH_RANGE[0],
+            max_value=SPEED_KMH_RANGE[1], step=10.0,
             format="%.0f", key="speed_kmh",
         )
     alt_km = cols[2].number_input(

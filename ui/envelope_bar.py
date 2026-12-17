@@ -16,7 +16,7 @@ from core.physics_engine import speed_of_sound_ms
 from core.session import json_to_session, session_to_json
 
 from ui.formatting import make_slug
-from ui.setup_form import render_envelope_inputs
+from ui.setup_form import MACH_RANGE, SPEED_KMH_RANGE, render_envelope_inputs
 from ui.state import (
     BUNDLED_PLACEHOLDER,
     DEFAULT_EXAMPLE,
@@ -55,6 +55,28 @@ def keep_popup_values(state) -> None:
     for key in POPUP_KEYS:
         if key in state:
             state[key] = state[key]
+
+
+def sync_hidden_speed(state) -> None:
+    """Set the speed box that is not shown from the one that is.
+
+    The bar shows either a Mach box or a km/h box. Without this, the hidden
+    one keeps an old value, so switching the unit in More inputs changed
+    the speed, and Auto picked the category from the old Mach in km/h mode.
+    The value is clipped to the other box's range, which Streamlit enforces.
+    The shown box's value is written back too: Streamlit sends a value to
+    the browser only when the code wrote it in this run, so after a unit
+    switch the box would otherwise show its minimum.
+    """
+    a_ms = speed_of_sound_ms(float(state["alt_km"]))
+    if state.get("vel_mode", "Mach") == "Mach":
+        state["mach"] = state["mach"]
+        kmh = float(state["mach"]) * a_ms * 3.6
+        state["speed_kmh"] = min(max(kmh, SPEED_KMH_RANGE[0]), SPEED_KMH_RANGE[1])
+    else:
+        state["speed_kmh"] = state["speed_kmh"]
+        mach = float(state["speed_kmh"]) / 3.6 / a_ms
+        state["mach"] = min(max(mach, MACH_RANGE[0]), MACH_RANGE[1])
 
 
 def popup_summary(state: Mapping) -> str:
@@ -252,6 +274,7 @@ def render_envelope_bar() -> dict:
             state[key] = value
     seed_session_state_defaults()
     keep_popup_values(state)
+    sync_hidden_speed(state)
 
     st.pills(
         "Example", [*sorted(_bundled_examples()), BUNDLED_PLACEHOLDER],

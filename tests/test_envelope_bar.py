@@ -9,7 +9,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from ui.envelope_bar import POPUP_KEYS, popup_summary
+from ui.envelope_bar import POPUP_KEYS, popup_summary, sync_hidden_speed
 
 _APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 
@@ -38,6 +38,32 @@ class TestPopupSummary(unittest.TestCase):
     def test_popup_summary_says_when_sensitivity_is_on(self):
         self.assertTrue(
             popup_summary(_SR71 | {"run_sensitivity": True}).endswith("sensitivity on"))
+
+
+class TestSyncHiddenSpeed(unittest.TestCase):
+    """The speed box that is not shown follows the one that is."""
+
+    def test_mach_mode_updates_kmh(self):
+        state = dict(_SR71)
+        sync_hidden_speed(state)
+        self.assertEqual(round(state["speed_kmh"]), 3438)
+        self.assertEqual(state["mach"], 3.2)
+
+    def test_kmh_mode_updates_mach(self):
+        state = _SR71 | {"vel_mode": "km/h", "speed_kmh": 3437.6}
+        sync_hidden_speed(state)
+        self.assertAlmostEqual(state["mach"], 3.2, places=2)
+        self.assertEqual(state["speed_kmh"], 3437.6)
+
+    def test_values_stay_inside_the_other_box_range(self):
+        # Mach 25 at sea level is 30,600 km/h, above the 30,000 km/h box.
+        state = {"vel_mode": "Mach", "mach": 25.0, "alt_km": 0.0}
+        sync_hidden_speed(state)
+        self.assertEqual(state["speed_kmh"], 30_000.0)
+        # 30,000 km/h at 86 km is about Mach 30, above the Mach 25 box.
+        state = {"vel_mode": "km/h", "speed_kmh": 30_000.0, "alt_km": 86.0}
+        sync_hidden_speed(state)
+        self.assertEqual(state["mach"], 25.0)
 
 
 def _input_keys(at) -> set[str]:

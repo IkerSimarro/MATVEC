@@ -292,6 +292,37 @@ class TestPageLayout(unittest.TestCase):
                            if m.label == "Nose / leading-edge temperature")
         self.assertEqual(temperature.value, "607 K")  # as SR-71 at Mach 3.2
 
+    def test_switching_speed_unit_keeps_the_speed(self):
+        """Mach 3.20 shown in km/h is 3,438 km/h, not a default value, and
+        switching back gives Mach 3.20 again; the results do not change."""
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        at.radio(key="vel_mode").set_value("km/h").run()
+        at.button(key="apply_more_inputs").click().run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(round(_safe_get(at.session_state, "speed_kmh")), 3438)
+        self.assertIn("= Mach 3.20", _page_text(at))
+        temperature = next(m for m in at.metric
+                           if m.label == "Nose / leading-edge temperature")
+        self.assertEqual(temperature.value, "607 K")
+        at.button(key="open_more_inputs").click().run()
+        at.radio(key="vel_mode").set_value("Mach").run()
+        at.button(key="apply_more_inputs").click().run()
+        self.assertAlmostEqual(_safe_get(at.session_state, "mach"), 3.2, places=6)
+        # The browser shows the value sent with the box; without one it
+        # shows the minimum, 0.05, while the results still use 3.2.
+        box = at.number_input(key="mach").proto
+        self.assertTrue(box.set_value)
+        self.assertAlmostEqual(box.value, 3.2, places=6)
+
+    def test_auto_category_uses_the_speed_in_kmh_mode(self):
+        """Auto guesses the category from the Mach the km/h speed gives:
+        7,277 km/h at 30 km is Mach 6.7 (X-15), a hypersonic aircraft."""
+        at = _run_custom(vel_mode="km/h", speed_kmh=7277.0, alt_km=30.0,
+                         mass_kg=15000.0, category_override="__auto__")
+        self.assertEqual(list(at.exception), [])
+        self.assertIn("Hypersonic aircraft mode", _page_text(at))
+
     def test_turbine_shows_hot_section_input(self):
         at = _run_custom(category_override="turbine")
         at.number_input(key="hot_section_temp_K").set_value(1450.0).run()
