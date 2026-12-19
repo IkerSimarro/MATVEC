@@ -1,4 +1,5 @@
-// Render the promo video: docs/video/matvec-promo.mp4 and its poster frame.
+// Render the promo video, docs/video/matvec-promo.mp4, and docs/video/funnel.gif
+// (the screening funnel scene, which the README shows inline).
 //
 // Draws scenes.html frame by frame (window.render(t)) at 1920 x 1080 and
 // 30 fps, and pipes the frames into ffmpeg (H.264, yuv420p, faststart).
@@ -21,7 +22,18 @@ const HERE = __dirname;
 const BUILD = path.join(HERE, 'build');
 const OUT = path.join(HERE, '..', '..', 'docs', 'video');
 const FPS = 30;
-const POSTER_T = 5.8;  // the hook: 607 K, the band and the question
+
+// GitHub does not play a video stored in the repository inside a README, but
+// it does show a GIF. Two ffmpeg passes: a 64-colour palette, then the GIF.
+function writeGif(mp4, gif, start, end) {
+  const clip = ['-ss', String(start + 0.1), '-t', String(end - start - 0.1), '-i', mp4];
+  const scale = 'fps=15,scale=1280:-1:flags=lanczos';
+  const palette = path.join(BUILD, 'palette.png');
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...clip,
+    '-vf', `${scale},palettegen=max_colors=64:stats_mode=diff`, palette]);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...clip, '-i', palette,
+    '-lavfi', `${scale}[x];[x][1:v]paletteuse=dither=none:diff_mode=rectangle`, gif]);
+}
 
 function copyBodyFont() {
   const pkg = execFileSync('python', ['-c',
@@ -86,13 +98,15 @@ async function openScenes(browser) {
   ffmpeg.stdin.end();
   await done;
 
-  await page.evaluate((x) => window.render(x), POSTER_T);
-  await page.screenshot({ path: path.join(OUT, 'poster.png') });
+  const [, start, end] = await page.evaluate(
+    () => window.SCENES.find(([id]) => id === 'funnel'));
   await browser.close();
   if (errors.length) {
     console.error(`\nPage errors:\n${errors.join('\n')}`);
     process.exit(1);
   }
-  const mb = (fs.statSync(mp4).size / 1e6).toFixed(1);
-  console.log(`\nWrote ${mp4} (${mb} MB, ${frames} frames) and poster.png`);
+  const gif = path.join(OUT, 'funnel.gif');
+  writeGif(mp4, gif, start, end);
+  const mb = (f) => (fs.statSync(f).size / 1e6).toFixed(1);
+  console.log(`\nWrote ${mp4} (${mb(mp4)} MB, ${frames} frames) and ${gif} (${mb(gif)} MB)`);
 })();

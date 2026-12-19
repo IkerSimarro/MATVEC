@@ -12,11 +12,11 @@ reports which are viable, which are marginal, and why the rest fail.
 [Validation](#validation) · [Worked example](#worked-example-sr-71) ·
 [Limitations](#limitations)
 
-<video src="docs/video/matvec-promo.mp4" poster="docs/video/poster.png" controls muted playsinline width="100%"></video>
+[![The SR-71 envelope screened step by step: 97 materials, 40 wrong class, 24 too hot, 20 too heavy, 5 creep, 6 marginal, 2 viable titanium alloys](docs/video/funnel.gif)](docs/video/matvec-promo.mp4)
 
-*A 60-second tour on the SR-71 envelope ([MP4](docs/video/matvec-promo.mp4)).
-Every number in it comes from a real run of the app (see
-[Promo video](#promo-video)).*
+*The SR-71 envelope screened from 97 materials to 2, from the
+[60-second video tour](docs/video/matvec-promo.mp4) (MP4, 3.7 MB). Every
+number in it comes from a real run of the app (see [Promo video](#promo-video)).*
 
 ![MATVEC on the SR-71 envelope: example chips and the flight-envelope bar, then wall temperature, viable count and main rejection reason](docs/img/hero.png)
 
@@ -205,7 +205,7 @@ and `pdftoppm` for the report pages.
 python scripts/promo/video_data.py         # SR-71 run -> numbers, report pages
 streamlit run app.py --client.toolbarMode viewer   # in a second terminal
 node scripts/promo/capture_app.js           # app screenshots
-node scripts/promo/render.js                # docs/video/matvec-promo.mp4
+node scripts/promo/render.js                # docs/video: the MP4 and funnel.gif
 ```
 
 ---
@@ -247,7 +247,7 @@ scripts/                  Validation run, README figure, hero screenshot
   promo/                  Promo video: run data, app screenshots, HTML scenes, renderer
 tests/                    pytest suite (run by .github/workflows/tests.yml)
 docs/img/                 README images
-docs/video/               Promo video and its poster frame
+docs/video/               Promo video and the funnel GIF shown above
 static/fonts/             Self-hosted Source Serif 4 and IBM Plex Mono (SIL OFL 1.1)
 VALIDATION.md             Six historical vehicles: method, results, discussion
 ```

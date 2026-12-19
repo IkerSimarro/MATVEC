@@ -16,6 +16,7 @@ const SCENES = [
 ];
 const FADE = 0.35;
 window.DURATION = 60;
+window.SCENES = SCENES;
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const p = (t, a, b) => clamp((t - a) / (b - a));
