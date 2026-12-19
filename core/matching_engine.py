@@ -334,7 +334,6 @@ def _evaluate_material(
     design_lifetime_hours: float = 1.0,
     panel_thickness_m: float = 0.002,
     flight_profile: tuple = (),
-    _skip_transient: bool = False,
 ) -> MaterialCandidate:
     """
     Evaluate a single material candidate.
@@ -400,9 +399,8 @@ def _evaluate_material(
     flight_duration = float(physics.flight_duration_s)
     _has_profile = bool(flight_profile)
     transient_triggered = (
-        not _skip_transient
         # A temperature the user entered is already the part's temperature.
-        and physics.thermal.thermal_source == "aerodynamic"
+        physics.thermal.thermal_source == "aerodynamic"
         and evaluation_mode == "direct"
         and material.category != "tps"
         and (flight_duration < TRANSIENT_DURATION_THRESHOLD_S or _has_profile)
@@ -692,7 +690,6 @@ def match_materials(
     panel_thickness_m: float = 0.002,
     flight_profile: tuple = (),
     load_case: str = DEFAULT_LOAD_CASE,
-    _skip_transient: bool = False,
 ) -> MatchResult:
     """Screen every material in MATERIALS_DB against one flight envelope.
 
@@ -718,9 +715,6 @@ def match_materials(
         Which Ashby mass index ranks the passing materials: "panel_bending"
         (rho/sigma^1/2), "tension" (rho/sigma) or "panel_stiffness"
         (rho/E^1/3). See ``core.mass_index``.
-    _skip_transient : bool, default False
-        Internal: skip the transient check (used by component_zones,
-        which re-runs the match per zone).
 
     Returns
     -------
@@ -822,7 +816,6 @@ def match_materials(
                 design_lifetime_hours=design_lifetime_hours,
                 panel_thickness_m=panel_thickness_m,
                 flight_profile=flight_profile,
-                _skip_transient=_skip_transient,
             )
             cand.notes.insert(
                 0,
@@ -843,7 +836,6 @@ def match_materials(
             design_lifetime_hours=design_lifetime_hours,
             panel_thickness_m=panel_thickness_m,
             flight_profile=flight_profile,
-            _skip_transient=_skip_transient,
         )
         for m in regime_candidates
     ]

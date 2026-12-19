@@ -8,7 +8,7 @@ Page layout under test (no sidebar):
     line and the "More inputs" button that opens a window with the other
     inputs, the sensitivity sweep and save / load.
   * Verdict strip, materials table, then the detail tabs
-    Physics & equations | Per-zone | Trade-offs | Export.
+    Physics & equations | Trade-offs | Export.
 
 Run: python -m pytest tests/test_app_live.py -q
 """
@@ -310,7 +310,7 @@ class TestGoverningEquations(unittest.TestCase):
 # ---------------------------------------------------------------------------
 class TestPageLayout(unittest.TestCase):
 
-    EXPECTED_TAB_LABELS = ["Physics & equations", "Per-zone", "Trade-offs", "Export"]
+    EXPECTED_TAB_LABELS = ["Physics & equations", "Trade-offs", "Export"]
 
     def test_detail_tabs_present(self):
         at = _run_default()
@@ -486,15 +486,6 @@ class TestPageLayout(unittest.TestCase):
         self.assertIn("Design stress (your input)", [m.label for m in at.metric])
         self.assertEqual(at.title[0].value, "Mach 3.2 leading edge (edited)")
         self.assertIn("your T 500 K", _page_text(at))
-        # Per-zone estimates are skipped, with the reason.
-        self.assertTrue(any("Per-zone estimates are not computed" in el.value
-                            for el in at.info))
-
-    def test_skin_panel_skips_per_zone_estimates(self):
-        at = _run_default()
-        at.segmented_control(key="component_location").set_value("panel").run()
-        self.assertTrue(any("not computed for a skin panel" in el.value
-                            for el in at.info))
 
     def test_no_sliders_in_window(self):
         at = _run_default()
@@ -586,30 +577,6 @@ class TestPageLayout(unittest.TestCase):
         text = _page_text(_run_default())
         for gone in ("Kerosene", "Radiated Power", "Peak wavelength", "Kinetic Energy"):
             self.assertNotIn(gone, text)
-
-
-# ---------------------------------------------------------------------------
-# TestComponentZonesLive — the Per-zone tab re-screens each vehicle zone
-# with its own local temperature and stress.
-# ---------------------------------------------------------------------------
-class TestComponentZonesLive(unittest.TestCase):
-
-    def test_per_zone_tab_shows_every_aircraft_zone(self):
-        from core.component_zones import CATEGORY_ZONES
-
-        at = _run_with_bundled_example("Mach 3.2 leading edge")
-        self.assertEqual(list(at.exception), [])
-        text = _page_text(at)
-        for zone in CATEGORY_ZONES["aircraft"]:
-            self.assertIn(zone.name, text)
-
-    def test_per_zone_metrics_are_labelled_local(self):
-        at = _run_with_bundled_example("Mach 3.2 leading edge")
-        labels = [m.label for m in at.metric]
-        self.assertIn("Local wall temperature", labels)
-        self.assertIn("Stress factor", labels)
-        # The steel-reference stress is not what decides a zone's verdict.
-        self.assertNotIn("Local required stress", labels)
 
 
 # ---------------------------------------------------------------------------

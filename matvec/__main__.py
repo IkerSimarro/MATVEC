@@ -191,7 +191,7 @@ def cmd_run(ns) -> int:
     # Optional sensitivity sweep — opt-in via --sensitivity. Computed
     # before run_session so the LaTeX exporter can splice the
     # \section{Sensitivity Analysis} block between Materials (§8) and
-    # Per-Zone (§9). Heavy: ~44 pipeline runs at default n_samples=11,
+    # the next sections. Heavy: ~44 pipeline runs at default n_samples=11,
     # so we surface a one-line progress note instead of staying silent.
     sensitivity = None
     if ns.sensitivity:

@@ -20,7 +20,7 @@ def show_export(
 ) -> None:
     """PDF report and LaTeX source for the current envelope."""
     st.caption("The full report: inputs, atmosphere, thermal and structural "
-               "derivations, materials, per-zone, trade-off and method "
+               "derivations, materials, trade-off and method "
                "sections, with references. The command line writes the "
                "same report.")
 

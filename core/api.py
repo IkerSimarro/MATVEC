@@ -207,7 +207,7 @@ def run_session(
     sensitivity : SensitivityResult | None
         Optional pre-computed sensitivity bundle. When provided, the
         LaTeX exporter inserts a ``\\section{Sensitivity Analysis}``
-        between Materials (§8) and Per-Zone (§9). Computed externally
+        after Materials (§8). Computed externally
         because the sweep is heavy (~44 pipeline runs by default) and
         opt-in — callers (CLI ``--sensitivity`` flag, Streamlit
         sidebar checkbox) decide when to pay that cost. Duck-typed

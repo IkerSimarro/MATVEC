@@ -27,7 +27,7 @@ a "More inputs" window. Below the bar the app puts the answer first: wall
 temperature, how many materials are viable and the main reason the rest
 fail, then the ranked table with a "why" panel per material and a margin
 map (thermal vs. strength margin for every screened material). Tabs below hold the equations with wall
-temperature plotted against Mach, per-zone results, trade-offs (Pareto
+temperature plotted against Mach, trade-offs (Pareto
 front, sensitivity sweep) and the PDF / LaTeX report.
 
 > **Scope.** MATVEC answers one early-design question: *which material
@@ -226,7 +226,8 @@ core/                     Physics and screening; no Streamlit imports
   session.py              The envelope as a dataclass, with JSON round-trip
   presets.py              Named envelopes for the CLI and tests
   category_inference.py   Suggests a vehicle category from the envelope
-  component_zones.py      Per-zone heating and load multipliers
+  mass_index.py           Ashby mass indices: lightest part for the load case
+  verification_matrix.py  One row per material and requirement, as CSV
   pareto.py               Pareto front over weight, thermal and strength shortfall, availability, cost
   sensitivity.py          Re-runs the screen with each input perturbed
   surrogate.py            Nearest neighbours in material-property space
@@ -239,12 +240,11 @@ ui/                       Streamlit page sections
   materials_table.py      Ranked table, "why" panel, rejection counts
   charts.py               Altair charts: margin map, wall temperature vs. Mach, tornado
   physics_panel.py        Physics & equations tab
-  zones.py                Per-zone tab
   tradeoffs.py            Trade-offs tab: Pareto front, sensitivity, nearest neighbours
-  export.py               Export tab: PDF and LaTeX report
+  export.py               Export tab: PDF / LaTeX report, verification matrix
   styles.py               Page CSS (the theme is in .streamlit/config.toml)
 matvec/                   Command-line interface (python -m matvec)
-presets/                  Example envelopes as JSON
+presets/                  Example components (envelope + location) as JSON
 scripts/                  Validation run, README figure, hero screenshot
   promo/                  Promo video: run data, app screenshots, HTML scenes, renderer
 tests/                    pytest suite (run by .github/workflows/tests.yml)

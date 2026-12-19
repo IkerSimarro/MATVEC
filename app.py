@@ -19,7 +19,6 @@ from ui.state import build_session_from_widgets
 from ui.styles import CSS
 from ui.summary import render_header, render_verdict, show_margin_map
 from ui.tradeoffs import show_pareto, show_sensitivity, show_surrogate
-from ui.zones import show_component_zones
 
 st.set_page_config(
     page_title="MATVEC | Materials screening",
@@ -95,13 +94,11 @@ def main() -> None:
     )
     show_margin_map(physics, result)
 
-    tab_physics, tab_zones, tab_tradeoffs, tab_export = st.tabs(
-        ["Physics & equations", "Per-zone", "Trade-offs", "Export"])
+    tab_physics, tab_tradeoffs, tab_export = st.tabs(
+        ["Physics & equations", "Trade-offs", "Export"])
     with tab_physics:
         show_physics(physics)
         show_equations()
-    with tab_zones:
-        show_component_zones(physics, vehicle_category, result.load_case)
     with tab_tradeoffs:
         show_pareto(session_result.pareto)
         show_sensitivity(sensitivity)

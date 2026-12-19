@@ -585,9 +585,8 @@ def _location_sentence(th) -> str:
                 f"the stagnation temperature of {th.T_stag_K:.0f}\\,K.")
     return (r"$T_{\text{wall}}$ is the temperature at a \textbf{stagnation point} "
             r"(nose cap, wing or inlet leading edge), where the flow is brought to "
-            r"rest ($r = 1$); skin panels away from it run cooler "
-            r"(Section~\ref{sec:component_zones} reports per-zone $T$ and $\sigma$ "
-            r"with locally scaled multipliers).")
+            r"rest ($r = 1$); skin panels away from it run cooler: to screen one, "
+            r"set the component location to skin panel.")
 
 
 def _sec_thermal(physics) -> str:
@@ -719,8 +718,8 @@ def _sec_thermal(physics) -> str:
             r"For winged vehicles and lifting bodies, fuselage bulk temperatures are "
             r"substantially lower than the stagnation value; structural material selection "
             r"for panels away from the nose should use vehicle-specific aeroheating analysis. "
-            r"Section~\ref{sec:component_zones} reports per-zone $T$ and $\sigma$ values "
-            r"using category-level multipliers as a first-order approximation. "
+            r"If such an analysis gives a panel temperature, enter that temperature "
+            r"as your own operating temperature and MATVEC screens the panel at it. "
             r"Ablative coatings, thermal barrier coatings, and active cooling are \textbf{not} modelled.",
         ]
         if th.panel_uses_stagnation_value:
@@ -1304,11 +1303,10 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
     ``materials`` list (no nominal viable material), returns an empty
     string so the section is silently omitted from the PDF.
 
-    The section is inserted between the materials longtable
-    (Section~\\ref{sec:materials}) and the component-zone refinement,
-    so a reader who just finished reviewing the viable list immediately
-    sees "...and here is how that list holds up under realistic input
-    uncertainty" before drilling into per-zone detail.
+    The section follows the materials longtable
+    (Section~\\ref{sec:materials}), so a reader who just finished reviewing
+    the viable list immediately sees "...and here is how that list holds
+    up under realistic input uncertainty".
 
     The tornado PNG is written to ``aux_files`` under a stable name
     (``sensitivity_tornado.png``) — the same mechanism the Pareto
@@ -1449,115 +1447,6 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
                 f"most sensitive to \\textbf{{{crit}}}."
             )
         lines.append(r"\end{itemize}")
-        lines.append("")
-
-    return "\n".join(lines)
-
-
-def _sec_component_zones(physics, match: MatchResult) -> str:
-    """Per-zone material recommendations.
-
-    The whole-vehicle MatchResult rendered in Section~\\ref{sec:materials}
-    represents the *worst* zone of the vehicle --- the leading edge or
-    stagnation point where $T_{\\text{wall}}$ and $\\sigma_{\\text{req}}$
-    peak. A real airframe is built out of zones with very different thermal
-    and structural demands. This section decomposes the vehicle into named
-    zones with locally scaled multipliers (see ``core/component_zones.py``)
-    and re-runs the matching pipeline against each zone separately, so a
-    user can see what materials become viable at internal / leeward / aft
-    locations the whole-vehicle screen rejected.
-    """
-    # Local import keeps the dependency one-way and avoids a circular import
-    # if the zone module ever needs anything from latex_export in the future.
-    from core.component_zones import evaluate_zones, zones_not_applicable_reason
-
-    reason = zones_not_applicable_reason(physics)
-    if reason is not None:
-        return "\n".join([
-            r"\section{Per-Zone Material Recommendations}\label{sec:component_zones}",
-            "",
-            _tex_escape(reason),
-        ])
-    zone_results = evaluate_zones(physics, match.vehicle_category, match.load_case)
-    if not zone_results:
-        return ""  # unknown category — silently omit the section
-
-    vc_label = _VEHICLE_CATEGORY_LABELS.get(
-        match.vehicle_category, match.vehicle_category
-    )
-
-    lines = [
-        r"\section{Per-Zone Material Recommendations}\label{sec:component_zones}",
-        "",
-        r"\textit{The whole-vehicle results in Section~\ref{sec:materials} "
-        r"represent the \emph{worst} zone of the vehicle --- the leading "
-        r"edge or stagnation point where $T_{\text{wall}}$ and "
-        r"$\sigma_{\text{req}}$ peak. A real airframe is built out of zones "
-        r"with very different thermal and structural demands: an internal "
-        r"spar 10\,cm aft of the nose sees a fraction of the leading-edge "
-        r"temperature. This section decomposes the vehicle into named zones "
-        r"using per-category thermal and structural multipliers (engineering "
-        r"estimates documented in \texttt{core/component\_zones.py}, derived "
-        r"from recovery-factor variation with local flow angle and "
-        r"membrane-vs-bending stress distribution) and re-runs the matching "
-        r"pipeline against each zone separately. The first zone in each "
-        r"category is the calibration anchor: its multipliers are unity, so "
-        r"its viable list reproduces the whole-vehicle result.}",
-        "",
-        f"Vehicle category: \\textbf{{{_tex_escape(vc_label)}}}. "
-        f"Zones evaluated: {len(zone_results)}.",
-        "",
-    ]
-
-    for i, zr in enumerate(zone_results, start=1):
-        z = zr.zone
-        lines += [
-            f"\\subsection{{Zone {i}: {_tex_escape(z.name)}}}",
-            f"\\textit{{{_tex_escape(z.description)}}}",
-            "",
-            r"\begin{tabular}{@{}lr@{}}",
-            r"\toprule",
-            r"Quantity & Value \\",
-            r"\midrule",
-            f"  $T_{{\\text{{wall, zone}}}}$ & {zr.T_wall_zone_K:.1f}\\,K \\\\",
-            f"  $\\sigma_{{\\text{{req, zone}}}}$ & {zr.sigma_req_zone_MPa:.2f}\\,MPa \\\\",
-            f"  Thermal multiplier (rise basis) & {z.t_wall_multiplier:.2f} \\\\",
-            f"  Structural multiplier & {z.sigma_req_multiplier:.2f} \\\\",
-            r"\bottomrule",
-            r"\end{tabular}",
-            "",
-        ]
-
-        viable = list(zr.match.viable)
-        marginal = list(zr.match.marginal)
-        if viable:
-            lines.append(r"\textbf{Top viable materials for this zone:}")
-            lines.append(r"\begin{itemize}")
-            for c in viable[:3]:
-                lines.append(
-                    f"  \\item {_tex_escape(c.material.name)} "
-                    f"({_tex_escape(_cat_label(c.material.category))}, "
-                    f"$\\rho = {c.material.density_kgm3:.0f}$\\,kg/m$^3$, "
-                    f"thermal margin {c.thermal_margin_K:+.0f}\\,K)"
-                )
-            lines.append(r"\end{itemize}")
-        elif marginal:
-            lines.append(r"\textbf{No viable material at this zone; "
-                         r"closest marginal candidates:}")
-            lines.append(r"\begin{itemize}")
-            for c in marginal[:3]:
-                lines.append(
-                    f"  \\item {_tex_escape(c.material.name)} "
-                    f"({_tex_escape(_cat_label(c.material.category))}, "
-                    f"thermal margin {c.thermal_margin_K:+.0f}\\,K)"
-                )
-            lines.append(r"\end{itemize}")
-        else:
-            lines.append(
-                r"\textit{No single material satisfies this zone's "
-                r"requirements; refer to the whole-vehicle nearest-miss "
-                r"diagnostics in Section~\ref{sec:materials}.}"
-            )
         lines.append("")
 
     return "\n".join(lines)
@@ -2495,8 +2384,8 @@ def generate_tex_source(
     parameter, not a physics input.
 
     ``sensitivity`` is an optional ``core.sensitivity.SensitivityResult``.
-    When supplied, a dedicated Sensitivity Analysis section is inserted
-    between the materials longtable and the component-zone refinement.
+    When supplied, a dedicated Sensitivity Analysis section follows the
+    materials and creep sections.
     When ``None`` (the default), the section is silently omitted --- this
     keeps the headless CLI and regression-snapshot tests backwards-
     compatible, since neither asks for sensitivity data.
@@ -2526,7 +2415,6 @@ def generate_tex_source(
         _sec_transient_heat(physics, match, panel_thickness_m),
         _sec_creep_evaluation(physics, match, design_lifetime_hours),
         _sec_sensitivity(sensitivity, aux_files),
-        _sec_component_zones(physics, match),
         _sec_pareto(physics, match, aux_files),
         _sec_surrogate(physics, match),
         _sec_falsifiable(physics, match),
