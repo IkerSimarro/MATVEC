@@ -1,5 +1,7 @@
 """Widget state: defaults, envelope <-> widget conversion, bundled presets."""
 
+import functools
+import math
 from pathlib import Path
 
 import streamlit as st
@@ -19,6 +21,48 @@ DEFAULT_EXAMPLE = "SR-71 Blackbird"
 
 # Picker entry meaning "keep my own values".
 BUNDLED_PLACEHOLDER = "Custom envelope"
+
+# Envelope fields compared to decide whether the inputs still match the
+# selected example (see build_session_from_widgets).
+_ENVELOPE_FIELDS = (
+    "mach", "alt_km", "mass_kg", "R_n_m", "g_load", "char_len_m",
+    "flight_duration_s", "wall_emissivity", "design_lifetime_hours",
+    "panel_thickness_m",
+)
+
+
+@functools.cache
+def bundled_presets() -> dict[str, SessionSchema]:
+    """Label -> session for every readable presets/*.json file.
+
+    Read once per server process: the files ship with the app and do not
+    change while it runs. Callers must not modify the returned sessions.
+    """
+    presets: dict[str, SessionSchema] = {}
+    for path in sorted(PRESETS_DIR.glob("*.json")) if PRESETS_DIR.is_dir() else []:
+        try:
+            session = json_to_session(path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001 - a bad file should not break the page
+            continue
+        presets[session.system_label or path.stem] = session
+    return presets
+
+
+def matches_preset(session: SessionSchema, preset: SessionSchema) -> bool:
+    """True when ``session`` has the preset's envelope and category.
+
+    Floats are compared with a relative tolerance because the km/h box
+    converts Mach there and back. Options (turbine hot-section temperature,
+    budget) count only where the preset sets them.
+    """
+    if session.vehicle_category != preset.vehicle_category:
+        return False
+    if not all(math.isclose(getattr(session, f), getattr(preset, f), rel_tol=1e-6)
+               for f in _ENVELOPE_FIELDS):
+        return False
+    return all(session.options.get(key) is not None
+               and math.isclose(session.options[key], value, rel_tol=1e-6)
+               for key, value in preset.options.items())
 
 
 # ---------------------------------------------------------------------------
@@ -49,8 +93,8 @@ def build_session_from_widgets(
         options["hot_section_temp_K"] = float(hot_section_temp_K)
     if cost_ceiling_usd is not None:
         options["cost_ceiling_usd"] = float(cost_ceiling_usd)
-    system_label = st.session_state.get("system_label") or "Custom Analysis"
-    return SessionSchema(
+    system_label = st.session_state.get("system_label") or BUNDLED_PLACEHOLDER
+    session = SessionSchema(
         mach=float(mach),
         alt_km=float(alt_km),
         mass_kg=float(mass_kg),
@@ -65,6 +109,12 @@ def build_session_from_widgets(
         system_label=str(system_label),
         options=options,
     )
+    # With an example selected, the title and report carry its name only
+    # while the inputs still match it.
+    preset = bundled_presets().get(st.session_state.get("bundled_example_select"))
+    if preset is not None and not matches_preset(session, preset):
+        session.system_label = f"{preset.system_label} (edited)"
+    return session
 
 
 def session_to_pending_state(session: SessionSchema) -> dict:
@@ -141,34 +191,28 @@ def stage_bundled_preset_if_needed() -> None:
     every rerun — without it, manual edits to staged widgets would be
     overwritten on the next rerun.
     """
-    choice = st.session_state.get("bundled_example_select", BUNDLED_PLACEHOLDER)
+    state = st.session_state
+    choice = state.get("bundled_example_select", BUNDLED_PLACEHOLDER)
     if choice == BUNDLED_PLACEHOLDER:
+        if state.get("_last_bundled_loaded") not in (None, BUNDLED_PLACEHOLDER):
+            # Leaving an example: the title stops carrying its name. A
+            # loaded JSON file sets its own label after this runs.
+            state["system_label"] = BUNDLED_PLACEHOLDER
         # Forget the last example, so picking it again reloads it.
-        st.session_state["_last_bundled_loaded"] = BUNDLED_PLACEHOLDER
+        state["_last_bundled_loaded"] = BUNDLED_PLACEHOLDER
         return
-    if st.session_state.get("_last_bundled_loaded") == choice:
+    if state.get("_last_bundled_loaded") == choice:
         return
-    if not PRESETS_DIR.is_dir():
+    schema = bundled_presets().get(choice)
+    if schema is None:
         return
-    # Locate the JSON file whose system_label matches the dropdown choice.
-    # Same lookup logic as the dropdown builder — we can't reuse the
-    # ``label_to_path`` it constructs because the dropdown hasn't rendered
-    # yet in this run.
-    for p in sorted(PRESETS_DIR.glob("*.json")):
-        try:
-            schema = json_to_session(p.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if (schema.system_label or p.stem) != choice:
-            continue
-        pending = session_to_pending_state(schema)
-        cat_override = pending.pop("_pending_category_override", None)
-        for k, v in pending.items():
-            st.session_state[k] = v
-        if cat_override is not None:
-            st.session_state["category_override"] = cat_override
-        st.session_state["_last_bundled_loaded"] = choice
-        return
+    pending = session_to_pending_state(schema)
+    cat_override = pending.pop("_pending_category_override", None)
+    for k, v in pending.items():
+        state[k] = v
+    if cat_override is not None:
+        state["category_override"] = cat_override
+    state["_last_bundled_loaded"] = choice
 
 
 # ---------------------------------------------------------------------------

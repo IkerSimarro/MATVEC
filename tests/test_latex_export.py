@@ -12,11 +12,20 @@ back the communication/presentation fixes from the audit:
 stdlib unittest only. Run: python -m unittest test_latex_export.py -v
 """
 
+import os
+import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
+from core.api import run_session
 from core.physics_engine import run_analysis
 from core.matching_engine import match_materials
 from core.latex_export import generate_tex_source
+from core.presets import CANONICAL_PRESETS
+
+_PDFLATEX = shutil.which("pdflatex")
 
 
 def _run(mach, alt_km, mass_kg, R_n, g_load=1.0):
@@ -539,6 +548,124 @@ class TestTransientHeatSection(unittest.TestCase):
             r"\partial T / \partial t = \alpha", tex,
             "The transient section should document the heat equation.",
         )
+
+
+# ---------------------------------------------------------------------------
+# Report typesetting: what the reader sees in the compiled PDF
+# ---------------------------------------------------------------------------
+
+def _preset_tex(key):
+    """The (tex, aux files) pair run_session builds for a canonical preset."""
+    session = CANONICAL_PRESETS[key]
+    result = run_session(session, compile_pdf=False)
+    return generate_tex_source(
+        result.physics, result.match, session.system_label,
+        cost_ceiling_usd=float(
+            session.options.get("cost_ceiling_usd", 1_000_000.0)),
+        design_lifetime_hours=float(session.design_lifetime_hours),
+        panel_thickness_m=float(session.panel_thickness_m),
+    )
+
+
+def _compile_log(tex, aux):
+    """Run pdflatex twice, as the app does, and return the final log."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, data in (aux or {}).items():
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(data)
+        with open(os.path.join(tmp, "report.tex"), "w", encoding="utf-8") as f:
+            f.write(tex)
+        for _ in range(2):
+            subprocess.run(
+                [_PDFLATEX, "-interaction=nonstopmode", "report.tex"],
+                cwd=tmp, capture_output=True, timeout=120,
+            )
+        with open(os.path.join(tmp, "report.log"), errors="replace") as f:
+            return f.read()
+
+
+class TestReportTypesetting(unittest.TestCase):
+    """Checks on the LaTeX source that run without a TeX install."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tex, _aux = _preset_tex("SR-71 Blackbird")
+
+    def _row(self, start):
+        return next(line for line in self.tex.splitlines()
+                    if line.strip().startswith(start))
+
+    def test_small_stress_is_typeset_as_math(self):
+        """The SR-71 inertial stress is printed as m x 10^n, which only
+        typesets inside $...$."""
+        row = self._row(r"Inertial stress $\sigma_{\text{inertial}}$ &")
+        self.assertRegex(
+            row, r"& \$[\d.]+ \\times 10\^\{-\d+\}\\,\\text\{MPa\}\$ \\\\$")
+
+    def test_fuel_mass_is_typeset_as_math(self):
+        row = self._row("Kerosene / JP-7 (ref.) &")
+        self.assertRegex(row, r"& \$[\d.]+ \\times 10\^\{\d+\}\$ \\\\$")
+
+    def test_score_column_is_not_called_a_margin(self):
+        """The last-but-one column is the ranking score. For ceramic
+        composites below Mach 5 it carries a -5 penalty, so calling it a
+        margin made materials that pass every check look like failures."""
+        self.assertNotIn(r"Min.\,Margin", self.tex)
+        self.assertNotIn("min. margin", self.tex)
+        self.assertIn(r"& SM\% & Score & Est.~Cost \\", self.tex)
+        self.assertIn("it is a ranking number, not a margin", self.tex)
+
+    def test_summary_names_the_top_ranked_material(self):
+        """viable[0] is the lightest pass for an aircraft, not the highest
+        score (Ti-6Al-2Sn-4Zr-2Mo scores higher than Ti-5Al-2.5Sn)."""
+        self.assertNotIn("highest-scoring", self.tex)
+        self.assertIn(
+            r"The top-ranked viable material is \textbf{Ti-5Al-2.5Sn}",
+            self.tex)
+
+    def test_overstated_margin_note_sits_under_the_table(self):
+        """C/SiC's structural margin is over 500 %, so it is flagged with a
+        dagger. The explanation is a note under the table: footnotetext
+        expects a number, not a symbol."""
+        self.assertRegex(self.tex, r"& \+\d{3,}\$\^\{\\dag\}\$ &")
+        self.assertNotIn(r"\footnotetext", self.tex)
+        end = self.tex.index(r"\end{longtable}")
+        self.assertIn(r"$^{\dag}$\,Structural model may overstate margin",
+                      self.tex[end:end + 1500])
+
+
+_COMPILE_PRESETS = (
+    "SR-71 Blackbird",          # aircraft, recovery-temperature branch
+    "X-15",                     # Sutton-Graves branch, dual sigma_req rows
+    "Small Reentry Capsule",    # reentry: no fuel table
+    "Turbine HPT Blade",        # turbine: hot-section override
+    "Collegiate Sounding Rocket",   # transient-soak section
+)
+
+
+@unittest.skipUnless(_PDFLATEX, "pdflatex not on PATH")
+class TestReportCompilesCleanly(unittest.TestCase):
+    """pdflatex runs in nonstop mode, so a LaTeX error still gives a PDF,
+    just a wrong one. These tests read the log instead of the exit code."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.logs = {key: _compile_log(*_preset_tex(key))
+                    for key in _COMPILE_PRESETS}
+
+    def test_no_latex_errors(self):
+        for key, log in self.logs.items():
+            with self.subTest(preset=key):
+                self.assertEqual(re.findall(r"^! .*", log, re.M), [])
+
+    def test_nothing_runs_into_the_margin(self):
+        for key, log in self.logs.items():
+            with self.subTest(preset=key):
+                overfull = [
+                    float(pt) for pt in re.findall(
+                        r"Overfull \\hbox \(([\d.]+)pt too wide\)", log)
+                ]
+                self.assertEqual([pt for pt in overfull if pt > 1.0], [])
 
 
 if __name__ == "__main__":

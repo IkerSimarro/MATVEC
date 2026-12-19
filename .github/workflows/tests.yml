@@ -15,7 +15,27 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements.txt pytest
-      # pdflatex is not installed here, so the two PDF-compile tests skip
-      # (they check for it on PATH); everything else runs.
+      # pdflatex is not installed here, so the PDF-compile tests skip
+      # (they check for it on PATH); the report job below runs them.
       - name: Run tests
         run: python -m pytest -q
+
+  report:
+    # Streamlit Cloud compiles the PDF report with the TeX packages listed in
+    # packages.txt. Install the same ones here, so a LaTeX error or a table
+    # that runs off the page fails the build.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install TeX (packages.txt)
+        run: |
+          sudo apt-get update
+          xargs -a packages.txt sudo apt-get install -y --no-install-recommends
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+      - name: Compile the reports
+        run: python -m pytest -q tests/test_latex_export.py tests/test_api.py

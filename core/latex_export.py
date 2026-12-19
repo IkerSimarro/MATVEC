@@ -326,7 +326,7 @@ def _title_block(label_esc: str, ts: str) -> str:
         f"{{\\Large {label_esc}}}\\\\[0.3em]",
         f"\\texttt{{{_tex_escape(ts)}}}\\\\[0.2em]",
         f"{{\\small Version {_tex_escape(_MATVEC_VERSION)}}}\\\\[0.8em]",
-        r"\hrule\\[0.5em]",
+        r"\hrule\vspace{0.5em}",
         r"{\small Automated aerospace materials feasibility analysis based on flight envelope inputs.}",
         r"\end{center}",
         r"\vspace{0.5em}",
@@ -345,9 +345,9 @@ def _sec_executive_summary(physics, match: MatchResult) -> str:
         top = top_candidates[0]
         label = "viable" if match.viable else "marginal"
         top_str = (
-            f" The highest-scoring {label} material is "
+            f" The top-ranked {label} material is "
             f"\\textbf{{{_tex_escape(top.material.name)}}} "
-            f"(min. margin: {top.score:.3f})."
+            f"(Section~\\ref{{sec:materials}} gives the ranking rule)."
         )
     elif match.not_viable:
         top = match.not_viable[0]
@@ -622,7 +622,7 @@ def _sec_thermal(physics) -> str:
 
         # 1. Sutton-Graves
         lines += [
-            r"\subsection{Aerodynamic Heating --- Stagnation-Point Heating (Sutton-Graves, Mach~$\geq$~5)}",
+            r"\subsection{Aerodynamic Heating --- Sutton-Graves Model (Mach~$\geq$~5)}",
             r"\begin{align}",
             r"q_{\text{conv}} &= C \sqrt{\frac{\rho}{R_n}} V^3 \\",
             (f"&= 1.7415 \\times 10^{{-4}}"
@@ -667,9 +667,9 @@ def _sec_thermal(physics) -> str:
              f"{th.T_wall_max_K:.1f}\\,K"),
             _t_stag_row(th),
             (r"$q_{\text{conv}}$",
-             f"{_fmt_sci(th.q_conv_Wm2, 3)}\\,W/m$^2$"),
+             f"${_fmt_sci(th.q_conv_Wm2, 3)}$\\,W/m$^2$"),
             (r"$q_{\text{total}}$",
-             f"{_fmt_sci(th.q_total_Wm2, 3)}\\,W/m$^2$"),
+             f"${_fmt_sci(th.q_total_Wm2, 3)}$\\,W/m$^2$"),
             (r"$T_{\text{wall}}$, sea-level worst case",
              f"{th.T_wall_sealevel_K:.1f}\\,K"),
             ("Plasma sheath", plasma_str),
@@ -788,7 +788,7 @@ def _sec_structural(physics, vehicle_category: str = "general") -> str:
 
     rows = [
         (r"Inertial stress $\sigma_{\text{inertial}}$",
-         _fmt_mpa_sci(s.sigma_inertial_MPa)),
+         f"${_fmt_mpa_sci(s.sigma_inertial_MPa)}$"),
         (r"Dynamic pressure $q_{\text{dyn}} / 10^6$ (raw)",
          f"{q_dyn_MPa:.4f}\\,MPa"),
         (r"Combined $\times 1.5$ (factor of safety) $\sigma_{\text{comb}}$",
@@ -819,7 +819,7 @@ def _sec_structural(physics, vehicle_category: str = "general") -> str:
     table_rows = "\n".join(f"  {param} & {val} \\\\" for param, val in rows)
 
     lines += [
-        r"\begin{tabular}{@{}ll@{}}",
+        r"\begin{tabular}{@{}p{0.75\textwidth}r@{}}",
         r"\toprule",
         r"Component & Value \\",
         r"\midrule",
@@ -1002,7 +1002,7 @@ def _sec_propulsion(physics, vehicle_category: str = "general") -> str:
             ("Liquid Hydrogen", r"$1.42 \times 10^{8}$", p.fuel_mass_LH2_kg)
         )
     fr = "\n".join(
-        f"  {name} & {dens} & {_fmt(mass, '.3g')} \\\\"
+        f"  {name} & {dens} & ${_fmt(mass, '.3g')}$ \\\\"
         for name, dens, mass in fuel_data
     )
 
@@ -1037,7 +1037,8 @@ def _sec_propulsion(physics, vehicle_category: str = "general") -> str:
         r"\subsection{Fuel Mass Comparison}",
         r"\begin{tabular}{@{}llr@{}}",
         r"\toprule",
-        r"Fuel & Energy density (J/kg) & Energy-equivalent mass (kg) \\",
+        r"Fuel & Energy density & Energy-equivalent mass \\",
+        r" & (J/kg) & (kg) \\",
         r"\midrule",
         fr,
         r"\bottomrule",
@@ -1471,21 +1472,22 @@ def _longtable_candidates(
     """
     show_cost = vehicle_mass_kg and vehicle_mass_kg > 0.0
     if show_cost:
-        col_spec   = r"\begin{longtable}{p{3.0cm}lrrlrrrrr}"
+        col_spec   = r"\begin{longtable}{p{2.5cm}lrrlrrrrr}"
         header_row = (
             r"Material & Cat. & Ceil.\,K & Margin\,K & Th. & "
-            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Min.\,Margin & Est.~Cost \\"
+            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Score & Est.~Cost \\"
         )
         n_cols = 10
     else:
-        col_spec   = r"\begin{longtable}{p{3.0cm}lrrlrrrr}"
+        col_spec   = r"\begin{longtable}{p{2.5cm}lrrlrrrr}"
         header_row = (
             r"Material & Cat. & Ceil.\,K & Margin\,K & Th. & "
-            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Min.\,Margin \\"
+            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Score \\"
         )
         n_cols = 9
 
     lines = [
+        r"\begingroup\footnotesize\setlength{\tabcolsep}{3pt}",
         r"\rowcolors{2}{gray!8}{white}",
         col_spec,
         r"\toprule",
@@ -1514,7 +1516,9 @@ def _longtable_candidates(
             ]
         sm_pct = c.structural_margin_fraction * 100.0
         if sm_pct > 500.0:
-            sm_str = f"{sm_pct:+.1f}$^{{\\dag}}$"
+            # Flagged as possibly overstated: a decimal would be false
+            # precision, and six-figure values would widen the table.
+            sm_str = f"{sm_pct:+.0f}$^{{\\dag}}$"
             sm_flag_needed = True
         else:
             sm_str = f"{sm_pct:+.1f}"
@@ -1565,15 +1569,27 @@ def _longtable_candidates(
             )
 
     lines.append(r"\end{longtable}")
+    # Notes sit under the table (\footnotetext takes a number, not a symbol).
+    lines.append(
+        r"\textit{Order and score.} Rows are listed lightest first for aircraft "
+        r"and missiles, and by score, smallest first, otherwise; below Mach~5 "
+        r"(except turbines) ceramic-matrix composites go last. \textit{Score} is "
+        r"the smaller of the thermal and structural margin fractions, blended "
+        r"with a specific-strength margin for aircraft and missiles and reduced "
+        r"by 5 for ceramic-matrix composites below Mach~5: it is a ranking "
+        r"number, not a margin."
+    )
     if sm_flag_needed:
-        lines.append(
-            r"\footnotetext[$\dag$]{Structural model may overstate margin for this "
+        lines += [
+            "",
+            r"$^{\dag}$\,Structural model may overstate margin for this "
             r"material class. Per-material checks use each material's own $E$ and "
             r"$\alpha$ with a thermal expansion relief factor (0.4) applied uniformly; "
             r"polymer-matrix composites still use reference steel constants because "
             r"unidirectional-fiber CTE understates real laminate thermal stress. "
-            r"Engineering judgement required.}"
-        )
+            r"Engineering judgement required.",
+        ]
+    lines += ["", r"\endgroup"]
     return lines
 
 
@@ -2222,9 +2238,11 @@ def _sec_reproducibility(physics, ts: str) -> str:
         r"\section{Reproducibility}",
         r"The following block uniquely identifies the software state and constants used. "
         r"The same inputs should yield identical results.",
+        r"\begingroup\small",
         r"\begin{verbatim}",
         block,
         r"\end{verbatim}",
+        r"\endgroup",
     ])
 
 

@@ -12,6 +12,12 @@ reports which are viable, which are marginal, and why the rest fail.
 [Validation](#validation) · [Worked example](#worked-example-sr-71) ·
 [Limitations](#limitations)
 
+[![The SR-71 envelope screened step by step: 97 materials, 40 wrong class, 24 too hot, 20 too heavy, 5 creep, 6 marginal, 2 viable titanium alloys](docs/video/funnel.gif)](docs/video/matvec-promo.mp4)
+
+*The SR-71 envelope screened from 97 materials to 2, from the
+[60-second video tour](docs/video/matvec-promo.mp4) (MP4, 3.7 MB). Every
+number in it comes from a real run of the app (see [Promo video](#promo-video)).*
+
 ![MATVEC on the SR-71 envelope: example chips and the flight-envelope bar, then wall temperature, viable count and main rejection reason](docs/img/hero.png)
 
 The main inputs sit in a bar under the title, so changing one and seeing
@@ -51,7 +57,10 @@ temperature limit to clear the worst case of the wall-temperature band;
 clearing only the nominal value is *marginal*. A **structural** pass needs
 strength at temperature at least 20 % above the required stress, and a
 **creep** pass needs Larson–Miller rupture stress at least 20 % above it
-over the design lifetime.
+over the design lifetime. One rule overrides the checks: below Mach 5
+(except for turbines), a ceramic-matrix composite is at best *marginal* and
+listed last, because it is brittle and costly where titanium or steel will
+do.
 
 Above 1200 K (and always for re-entry and hypersonic aircraft, never for
 turbines) MATVEC also lists heat-shield materials (ablators, tiles, RCC)
@@ -117,7 +126,8 @@ lifetime.
 | Ti-6Al-4V | 625 K | 151 MPa | 655 MPa | **marginal** | Limit clears 607 K nominal but not 699 K worst case |
 | 2024-T3 | 423 K | 262 MPa | 90 MPa | **not viable** | Limit is far below even the nominal 607 K; strength and creep also fail |
 
-Of the 97 materials, 2 are viable, 6 marginal and 49 not viable. The other
+Of the 97 materials, 2 are viable, 6 marginal (Ti-6Al-4V and five
+ceramic-matrix composites) and 49 not viable. The other
 40 (heat-shield materials, ultra-high-temperature ceramics, polymer
 composites, refractory metals and general engineering materials) are
 filtered out up front for an aircraft in this regime. The real SR-71 was
@@ -151,7 +161,7 @@ MATVEC lands in the right family.
 
 ## Run it
 
-Tested on Python 3.11 and 3.13.
+Tested on Python 3.11, 3.12 and 3.13.
 
 ```bash
 git clone https://github.com/IkerSimarro/MATVEC.git
@@ -160,8 +170,11 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-**Tests:** `python -m pytest` (about 40 s). GitHub Actions runs them on
-every push; the two tests that compile a PDF skip when `pdflatex` is absent.
+**Tests:** `python -m pytest` (about a minute). GitHub Actions runs them on
+every push. The tests that compile a PDF skip when `pdflatex` is absent, so
+a second job installs the TeX packages Streamlit Cloud uses
+([packages.txt](packages.txt)) and compiles the report for five envelopes,
+failing on any LaTeX error or line that runs into the margin.
 
 **Command line**, no Streamlit needed:
 
@@ -178,6 +191,21 @@ texlive-latex-extra texlive-fonts-recommended texlive-science`). Without it,
 ```bash
 python scripts/run_validation.py
 python scripts/make_readme_figures.py
+```
+
+### Promo video
+
+The video is drawn from HTML scenes, frame by frame, with Playwright and
+encoded with ffmpeg. Its numbers come from a real SR-71 run and its app
+shots from screenshots of the running app, so it is rebuilt rather than
+edited. It needs Node, Playwright with Chromium and ffmpeg, plus `pdflatex`
+and `pdftoppm` for the report pages.
+
+```bash
+python scripts/promo/video_data.py         # SR-71 run -> numbers, report pages
+streamlit run app.py --client.toolbarMode viewer   # in a second terminal
+node scripts/promo/capture_app.js           # app screenshots
+node scripts/promo/render.js                # docs/video: the MP4 and funnel.gif
 ```
 
 ---
@@ -216,8 +244,10 @@ ui/                       Streamlit page sections
 matvec/                   Command-line interface (python -m matvec)
 presets/                  Example envelopes as JSON
 scripts/                  Validation run, README figure, hero screenshot
+  promo/                  Promo video: run data, app screenshots, HTML scenes, renderer
 tests/                    pytest suite (run by .github/workflows/tests.yml)
 docs/img/                 README images
+docs/video/               Promo video and the funnel GIF shown above
 static/fonts/             Self-hosted Source Serif 4 and IBM Plex Mono (SIL OFL 1.1)
 VALIDATION.md             Six historical vehicles: method, results, discussion
 ```

@@ -32,6 +32,7 @@ from ui.materials_table import (  # noqa: E402
     explain,
     failure_counts,
     filtered_frame,
+    marginal_rule,
     ranking_rule,
     status_css,
     styled_candidates,
@@ -214,6 +215,22 @@ class TestRankingRule(unittest.TestCase):
             "lightest first, except that ceramic-matrix composites "
             "go last below Mach 5",
         )
+
+    def test_marginal_definition(self):
+        self.assertEqual(
+            marginal_rule(),
+            "*marginal* means the limit is inside the uncertainty band or "
+            "a margin is under 20 %")
+
+    def test_marginal_definition_names_ceramic_composites_below_mach_5(self):
+        # The engine turns a viable CMC into marginal below Mach 5, so for
+        # the SR-71 five marginal rows pass every check; the caption must
+        # say why.
+        self.assertEqual(
+            marginal_rule(deprioritised=True),
+            "*marginal* means the limit is inside the uncertainty band or "
+            "a margin is under 20 %; below Mach 5, ceramic-matrix composites "
+            "are marginal at best")
 
     def test_sr71_shortlist_contains_deprioritised_rows(self):
         m = _run("SR-71 Blackbird").match

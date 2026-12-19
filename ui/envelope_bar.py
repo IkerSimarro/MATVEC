@@ -8,7 +8,6 @@ it is open, and a summary line under the bar shows their values.
 
 import datetime
 from collections.abc import Mapping
-from pathlib import Path
 
 import streamlit as st
 
@@ -20,8 +19,8 @@ from ui.setup_form import MACH_RANGE, SPEED_KMH_RANGE, render_envelope_inputs
 from ui.state import (
     BUNDLED_PLACEHOLDER,
     DEFAULT_EXAMPLE,
-    PRESETS_DIR,
     build_session_from_widgets,
+    bundled_presets,
     seed_session_state_defaults,
     session_to_pending_state,
     stage_bundled_preset_if_needed,
@@ -114,26 +113,13 @@ def _popup_values(state: Mapping) -> dict:
     )
 
 
-def _bundled_examples() -> dict[str, Path]:
-    """Display label -> JSON path for every file in presets/."""
-    examples: dict[str, Path] = {}
-    for path in sorted(PRESETS_DIR.glob("*.json")) if PRESETS_DIR.is_dir() else []:
-        try:
-            label = json_to_session(path.read_text(encoding="utf-8")).system_label
-        except Exception:  # noqa: BLE001 - a bad file should not break the page
-            continue
-        examples[label or path.stem] = path
-    return examples
-
-
 def selected_example_notes() -> str:
     """Description of the selected example; empty for Custom envelope."""
-    path = _bundled_examples().get(st.session_state.get("bundled_example_select"))
-    if path is None:
+    preset = bundled_presets().get(st.session_state.get("bundled_example_select"))
+    if preset is None:
         return ""
-    notes = json_to_session(path.read_text(encoding="utf-8")).notes
     # Notes are shared with the LaTeX report, which writes --- for a dash.
-    return notes.replace("---", "—")
+    return preset.notes.replace("---", "—")
 
 
 def _section(title: str) -> None:
@@ -277,7 +263,7 @@ def render_envelope_bar() -> dict:
     sync_hidden_speed(state)
 
     st.pills(
-        "Example", [*sorted(_bundled_examples()), BUNDLED_PLACEHOLDER],
+        "Example", [*sorted(bundled_presets()), BUNDLED_PLACEHOLDER],
         key="bundled_example_select",
         help="Loads a documented envelope into the inputs below. Edit any "
              "input afterwards; pick Custom envelope to keep your own values.",
