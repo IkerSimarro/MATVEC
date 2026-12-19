@@ -197,6 +197,7 @@ def _envelope_to_kwargs(envelope):
         "characteristic_length_m": float(envelope.char_len_m),
         "flight_duration_s":       float(envelope.flight_duration_s),
         "wall_emissivity":         float(envelope.wall_emissivity),
+        "component_location":      getattr(envelope, "component_location", "stagnation"),
     }
 
 

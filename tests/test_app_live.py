@@ -317,8 +317,8 @@ class TestPageLayout(unittest.TestCase):
         self.assertNotIn("Mach", labels)
         self.assertIn("= Mach 3.2", _page_text(at))
         temperature = next(m for m in at.metric
-                           if m.label == "Nose / leading-edge temperature")
-        self.assertEqual(temperature.value, "607 K")  # as SR-71 at Mach 3.2
+                           if m.label == "Stagnation-point temperature")
+        self.assertEqual(temperature.value, "676 K")  # as SR-71 at Mach 3.2
 
     def test_switching_speed_unit_keeps_the_speed(self):
         """Mach 3.20 shown in km/h is 3,438 km/h, not a default value, and
@@ -332,8 +332,8 @@ class TestPageLayout(unittest.TestCase):
         self.assertIn("= Mach 3.20", _page_text(at))
         self.assertEqual(at.title[0].value, "SR-71 Blackbird")  # not "(edited)"
         temperature = next(m for m in at.metric
-                           if m.label == "Nose / leading-edge temperature")
-        self.assertEqual(temperature.value, "607 K")
+                           if m.label == "Stagnation-point temperature")
+        self.assertEqual(temperature.value, "676 K")
         at.button(key="open_more_inputs").click().run()
         at.radio(key="vel_mode").set_value("Mach").run()
         at.button(key="apply_more_inputs").click().run()
@@ -401,14 +401,14 @@ class TestPageLayout(unittest.TestCase):
 
     def test_verdict_strip_metrics(self):
         labels = [m.label for m in _run_default().metric]
-        for label in ("Nose / leading-edge temperature", "Viable materials",
+        for label in ("Stagnation-point temperature", "Viable materials",
                       "Main reason for rejection"):
             self.assertIn(label, labels)
 
     def test_turbine_verdict_shows_hot_section_input(self):
         labels = [m.label for m in _run_with_category_override("turbine").metric]
         self.assertIn("Hot-section metal temperature", labels)
-        self.assertNotIn("Nose / leading-edge temperature", labels)
+        self.assertNotIn("Stagnation-point temperature", labels)
 
     def test_results_table_is_a_dataframe(self):
         table = _run_default().dataframe[0].value
@@ -441,7 +441,12 @@ class TestPageLayout(unittest.TestCase):
         at.session_state["sens_n_samples"] = 3
         at.run()
         self.assertEqual(list(at.exception), [])
-        self.assertIn("Smallest margin, Ti-5Al-2.5Sn", [m.label for m in at.metric])
+        # The headline is for the first-ranked material of the default
+        # example (the SR-71).
+        from core.api import run_session
+        sr71 = json_to_session((PRESETS_DIR / "sr_71_blackbird.json").read_text(encoding="utf-8"))
+        first = run_session(sr71, compile_pdf=False).match.viable[0].material.name
+        self.assertIn(f"Smallest margin, {first}", [m.label for m in at.metric])
         self.assertTrue(any(
             "Smaller of thermal margin ÷ wall temperature and strength margin"
             in c.value for c in at.caption))

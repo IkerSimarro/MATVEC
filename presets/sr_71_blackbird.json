@@ -2,6 +2,7 @@
   "R_n_m": 0.15,
   "alt_km": 25.0,
   "char_len_m": 32.7,
+  "component_location": "stagnation",
   "design_lifetime_hours": 3000.0,
   "flight_duration_s": 5400.0,
   "flight_profile": [],

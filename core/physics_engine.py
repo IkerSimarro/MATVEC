@@ -13,14 +13,17 @@ Atmosphere
     ISA, 7 layers, 0-86 km; altitude is clamped to that range.
 Wall temperature, M < 5
     Recovery (adiabatic-wall) temperature
-    T_w = T_inf * (1 + r * (gamma - 1) / 2 * M**2), r = 0.85 (turbulent).
+    T_w = T_inf * (1 + r * (gamma - 1) / 2 * M**2), with r set by where
+    the part sits: r = 1 at a stagnation point (nose cap, leading edge),
+    r = Pr^(1/3) = 0.89 on a skin panel (turbulent boundary layer).
     Band: T_w * (1 +/- 0.15).
 Wall temperature, M >= 5
     Sutton-Graves stagnation-point convective heat flux
     q = 1.7415e-4 * sqrt(rho / R_n) * V**3                  [W/m^2]
     and a wall in radiative equilibrium, T_w = (q / (eps * sigma))**0.25.
     Band: T_w evaluated at q * (1 +/- 0.20). Shock-layer radiation is
-    neglected (it matters above about 10 km/s).
+    neglected (it matters above about 10 km/s). A skin panel gets the
+    same (conservative) value: there is no panel correlation here.
 Required stress
     sigma_req = 1.5 * (m * g0 * n / (pi * (L/2)**2) + q_inf)
                 + 0.4 * E * alpha * (T_w - T_inf)               [MPa]
@@ -76,7 +79,18 @@ REAL_GAS_T_STAG_THRESHOLD_K = 3000.0
 # not used there: it is calibrated for hypersonic stagnation-point flow and
 # overestimates at low Mach (862 K vs. a 336 K recovery temperature at M 1.8,
 # 12 km, R_n = 0.3 m).
-RECOVERY_FACTOR = 0.85             # turbulent flat-plate recovery factor
+#
+# The wall temperature then depends on where the part sits:
+# T_w = T_amb * (1 + r * (gamma - 1)/2 * M^2), with recovery factor r.
+#   * stagnation point (nose cap, wing / fin / inlet leading edge): the flow
+#     is brought to rest, r = 1 and T_w is the total temperature.
+#   * skin panel under a turbulent boundary layer: r = Pr^(1/3) = 0.89 for
+#     air (Pr = 0.71). The laminar value would be Pr^(1/2) = 0.85.
+# Checked against Concorde at Mach 2.04, 18 km: nose probe about 400 K
+# measured vs 397 K here; skin 363-378 K measured vs 377 K here.
+RECOVERY_FACTOR_STAGNATION = 1.0
+RECOVERY_FACTOR_PANEL = 0.89
+COMPONENT_LOCATIONS = ("stagnation", "panel")
 STRUCTURAL_SAFETY_FACTOR = 1.5    # ultimate factor of safety, 14 CFR / CS 25.303
 E_REF_MPA = 200_000.0             # 200 GPa reference Young's modulus
 ALPHA_REF = 12.0e-6               # reference CTE (1/K)
@@ -186,6 +200,7 @@ class ThermalResults:
     q_conv_Wm2: float
     q_total_Wm2: float          # = q_conv_Wm2 (radiative heating neglected); 0.0 when uses_recovery_model=True
     T_wall_K: float             # recovery temperature (M<5) or radiation-equilibrium (M≥5)
+                                # at component_location
     T_wall_min_K: float         # lower bound: −15% (recovery) or −20% (SG)
     T_wall_max_K: float         # upper bound: +15% (recovery) or +20% (SG)
     T_wall_SG_uncapped_K: float # Sutton-Graves radiation-eq (SG regime); 0.0 sentinel when uses_recovery_model=True
@@ -206,6 +221,10 @@ class ThermalResults:
                                            # been replaced by a hot-section (turbine inlet)
                                            # temperature. Downstream consumers (LaTeX §4, §6)
                                            # branch on this to produce correct narrative.
+    component_location: str = "stagnation" # "stagnation" (r = 1) | "panel" (r = 0.89)
+    panel_uses_stagnation_value: bool = False  # True for a panel at M >= 5: no panel
+                                               # correlation there, so the hotter
+                                               # stagnation-point value is used.
 
 
 @dataclass
@@ -292,22 +311,47 @@ def _radiation_equilibrium_wall_temperature(q: float, epsilon: float) -> float:
     return (q / (epsilon * SIGMA_SB)) ** 0.25
 
 
+def recovery_factor(component_location: str) -> float:
+    """Recovery factor r for a component location ("stagnation" or "panel").
+
+    Raises ValueError for any other location.
+    """
+    if component_location == "stagnation":
+        return RECOVERY_FACTOR_STAGNATION
+    if component_location == "panel":
+        return RECOVERY_FACTOR_PANEL
+    raise ValueError(
+        f"component_location must be one of {COMPONENT_LOCATIONS}, "
+        f"got {component_location!r}"
+    )
+
+
+def _recovery_temperature(T_amb: float, mach: float, r: float) -> float:
+    """T_amb * (1 + r (gamma-1)/2 M^2) [K]."""
+    return T_amb * (1.0 + r * (GAMMA_AIR - 1.0) / 2.0 * mach ** 2)
+
+
 def _compute_thermal(
     mach: float,
     alt_km: float,
     R_n: float,
     epsilon: float,
     atm: AtmosphericConditions,
+    component_location: str = "stagnation",
 ) -> ThermalResults:
     """Wall temperature, its band and context flags for one condition.
 
-    M < 5: recovery temperature with RECOVERY_FACTOR, band
+    M < 5: recovery temperature with the location's recovery factor
+    (r = 1 at a stagnation point, 0.89 on a skin panel), band
     T_w * (1 +/- RECOVERY_TEMP_UNCERTAINTY).
-    M >= 5: Sutton-Graves heat flux and radiative equilibrium, band from
-    q * (1 +/- SUTTON_GRAVES_UNCERTAINTY).
+    M >= 5: Sutton-Graves stagnation-point heat flux and radiative
+    equilibrium, band from q * (1 +/- SUTTON_GRAVES_UNCERTAINTY). A panel
+    gets this stagnation value too (conservative), flagged in
+    ``panel_uses_stagnation_value``.
     Also returns the stagnation temperature (context only), the same-Mach
     sea-level wall temperature and plasma-sheath flags.
     """
+    r = recovery_factor(component_location)
     T_amb = atm.temperature_K
     rho = atm.density_kgm3
     V = mach * math.sqrt(GAMMA_AIR * R_AIR * T_amb)
@@ -338,7 +382,7 @@ def _compute_thermal(
         # For sustained supersonic cruise, the adiabatic wall (recovery) temperature
         # is the correct primary thermal framework. Sutton-Graves is calibrated for
         # hypersonic blunt-body entry and is not valid here.
-        T_wall    = T_amb * (1.0 + RECOVERY_FACTOR * (GAMMA_AIR - 1.0) / 2.0 * mach ** 2)
+        T_wall    = _recovery_temperature(T_amb, mach, r)
         T_wall_min = T_wall * (1.0 - RECOVERY_TEMP_UNCERTAINTY)
         T_wall_max = T_wall * (1.0 + RECOVERY_TEMP_UNCERTAINTY)
         q_conv = 0.0
@@ -348,7 +392,7 @@ def _compute_thermal(
 
         # Sea-level worst case: recovery temperature at sea-level ambient temperature
         T_sl, _, _ = _isa_atmosphere(0.0)
-        T_wall_sl = T_sl * (1.0 + RECOVERY_FACTOR * (GAMMA_AIR - 1.0) / 2.0 * mach ** 2)
+        T_wall_sl = _recovery_temperature(T_sl, mach, r)
 
         uses_recovery = True
 
@@ -391,6 +435,10 @@ def _compute_thermal(
         uses_recovery_model=uses_recovery,
         T_stag_real_gas_suspect=T_stag > REAL_GAS_T_STAG_THRESHOLD_K,
         plasma_threshold_slender=plasma_threshold_slender,
+        component_location=component_location,
+        panel_uses_stagnation_value=(
+            component_location == "panel" and not uses_recovery
+        ),
     )
 
 
@@ -534,6 +582,7 @@ def envelope_summary(
     *,
     R_n_m: float = 0.30,
     epsilon: float = 0.85,
+    component_location: str = "stagnation",
 ) -> dict:
     """Compute a small set of envelope-derived quantities for the UI.
 
@@ -555,6 +604,9 @@ def envelope_summary(
     epsilon : float
         Wall emissivity — needed for radiation-equilibrium at M ≥ 5.
         Ignored at M < 5.
+    component_location : str
+        "stagnation" (r = 1) or "panel" (r = 0.89); sets the recovery
+        factor at M < 5.
 
     Returns a dict with:
       * ``a_ms``                 — speed of sound at altitude (m/s)
@@ -563,16 +615,16 @@ def envelope_summary(
       * ``rho_kgm3``             — ISA ambient density (kg/m³)
       * ``q_inf_Pa``             — freestream dynamic pressure ½ρV² (Pa)
       * ``T_wall_K``             — predicted wall temperature using the
-                                   same model as ``run_analysis``: turbulent
-                                   recovery for M < 5; Sutton-Graves
+                                   same model as ``run_analysis``: recovery
+                                   temperature for M < 5; Sutton-Graves
                                    radiation-equilibrium for M ≥ 5. This
                                    is the number to display in the UI.
       * ``T_wall_model``         — "recovery" or "sutton_graves" — string
                                    tag identifying which model produced
                                    ``T_wall_K``, suitable for a label.
-      * ``T_recovery_K``         — turbulent flat-plate recovery
-                                   temperature (provided regardless of
-                                   regime as a reference).
+      * ``T_recovery_K``         — recovery temperature at the
+                                   component location (provided
+                                   regardless of regime as a reference).
       * ``T_stagnation_K``       — adiabatic stagnation temperature (the
                                    theoretical maximum)
       * ``flight_regime``        — one of "subsonic" / "supersonic" /
@@ -587,7 +639,7 @@ def envelope_summary(
     V = m * a_ms
     q_inf = 0.5 * rho * V * V
     T_stag = T_amb * (1.0 + (GAMMA_AIR - 1.0) / 2.0 * m * m)
-    T_rec = T_amb * (1.0 + RECOVERY_FACTOR * (GAMMA_AIR - 1.0) / 2.0 * m * m)
+    T_rec = _recovery_temperature(T_amb, m, recovery_factor(component_location))
 
     # Same model switch as _compute_thermal: recovery temperature below
     # Mach 5, Sutton-Graves + radiative equilibrium at Mach 5 and above
@@ -629,6 +681,7 @@ def run_analysis(
     characteristic_length_m: float | None = None,
     flight_duration_s: float = 600.0,
     wall_emissivity: float = 0.85,
+    component_location: str = "stagnation",
 ) -> PhysicsResult:
     """Run the physics model for one flight envelope.
 
@@ -656,6 +709,12 @@ def run_analysis(
     wall_emissivity : float, default 0.85
         Wall emissivity eps [-], used for radiative equilibrium (M >= 5)
         and the IR signature.
+    component_location : str, default "stagnation"
+        Where the part sits: "stagnation" (nose cap, leading edge;
+        recovery factor 1) or "panel" (skin under a turbulent boundary
+        layer; recovery factor 0.89). Affects M < 5 only; at M >= 5 a
+        panel gets the stagnation-point value. Other values raise
+        ValueError.
 
     Returns
     -------
@@ -678,7 +737,10 @@ def run_analysis(
     )
 
     # --- thermal branch ---
-    thermal = _compute_thermal(peak_mach, cruise_altitude_km, nose_radius_m, wall_emissivity, atm)
+    thermal = _compute_thermal(
+        peak_mach, cruise_altitude_km, nose_radius_m, wall_emissivity, atm,
+        component_location,
+    )
 
     # --- characteristic length ---
     L = characteristic_length_m if characteristic_length_m is not None else \

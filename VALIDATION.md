@@ -81,7 +81,7 @@ answers, including where they do not.
 |---|---|---|---|---|---|---|
 | SR-71 Blackbird | M3.2 / 25 km / 30,600 kg | Titanium alloys | `Ti-5Al-2.5Sn` | #1 of 2 | ✓ | Goodall, *SR-71 Blackbird* (1995); SR-71A Flight Manual |
 | X-15 | M6.7 / 30 km / 15,196 kg | Inconel X-750 (nickel superalloy) | `Inconel X-750` | #13 of 17 (as substructure under ablator) | ✓ | NASA SP-4221, *The X-15 Hypersonic Flight Research Program* |
-| Concorde | M2.04 / 18 km / 78,000 kg | 2xxx-series Aluminum (Al 2618 not in DB) | `2219-T87` | #7 of 13 (marginal) | ⚠ | Owen, *Concorde and the Americans* (1997); Aérospatiale-BAe materials reports |
+| Concorde | M2.04 / 18 km / 78,000 kg | 2xxx-series Aluminum (Al 2618 not in DB) | `2219-T87` | #6 of 12 (marginal) | ⚠ | Owen, *Concorde and the Americans* (1997); Aérospatiale-BAe materials reports |
 | Apollo Command Module | M22 / 70 km / 5,560 kg | Avcoat ablator (or PICA-class equivalent) | `AVCOAT` | #1 of 10 (TPS) | ✓ | NASA SP-368, *Biomedical Results of Apollo*; NASA TM-X-2069 |
 | Space Shuttle Orbiter | M25 / 80 km / 78,000 kg | RCC + LI-900 (TPS) over Al 2024 substrate | `RCC` | #7 of 10 (TPS) | ✓ | NASA SP-2010-3408, *Wings in Orbit*; NASA TM-2011-216154 |
 | CFM56-class HPT blade | M0.5 / 0 km / 50 kg | Single-crystal nickel (CMSX-4 or Rene N5) | `CMSX-4` fails thermal, structural, creep | — | ✗ | Cohen/Rogers/Saravanamuttoo, *Gas Turbine Theory* 6e Ch. 7; *ASM Specialty Handbook: Heat-Resistant Materials* |
@@ -133,17 +133,17 @@ answers, including where they do not.
 
 ### SR-71 Blackbird
 
-**Strong match, direct.** At Mach 3.2 / 25 km the recovery-temperature
-model gives a nominal wall temperature of 607 K, with an uncertainty
-band of 516 to 699 K (±15 %). The aircraft category excludes
+**Strong match, direct.** The comparison is with the skin, so the case
+screens a skin panel. At Mach 3.2 / 25 km the recovery-temperature
+model (recovery factor 0.89) gives a nominal wall temperature of 626 K,
+with an uncertainty band of 532 to 720 K (±15 %). The aircraft category excludes
 refractory metals, UHTCs and (above Mach 2) polymer composites, and
 caps density at 5,000 kg/m³, which removes the nickel superalloys.
 
 Two titanium alloys are viable: Ti-5Al-2.5Sn (thermal ceiling 755 K)
 and Ti-6Al-2Sn-4Zr-2Mo (823 K). Both also pass creep at 3,000 h.
-Ti-6Al-4V is only **marginal**: its 625 K ceiling clears the nominal
-607 K but not the 699 K worst case. Aluminium alloys such as 2024-T3
-(423 K ceiling) fail outright.
+Ti-6Al-4V fails: its 625 K ceiling is 1 K below the nominal 626 K.
+Aluminium alloys such as 2024-T3 (423 K ceiling) fail outright.
 
 The real aircraft was built mostly from titanium alloys; its main
 alloy, the beta alloy Ti-13V-11Cr-3Al (B-120VCA), is not in the
@@ -173,17 +173,18 @@ stagnation-point temperature cannot represent.
 
 ### Concorde
 
-**Weak match (marginal).** At Mach 2.04 / 18 km the nominal wall
-temperature is 370 K, with a worst case of 425 K. The viable list is
-nine titanium alloys, lightest first. Every aluminium alloy is
-marginal, because their thermal ceilings (394 to 423 K) clear the
-nominal 370 K but not the 425 K worst case.
+**Weak match (marginal).** The case screens a skin panel. At Mach
+2.04 / 18 km the nominal wall temperature is 377 K (measured Concorde
+skin temperatures were 363 to 378 K), with a worst case of 434 K. The
+viable list is nine titanium alloys, lightest first. Every aluminium
+alloy is marginal on temperature, because their thermal ceilings (394
+to 423 K) clear the nominal 377 K but not the 434 K worst case.
 
 With the 25,000 h design lifetime the creep check separates the
 aluminium alloys:
-- **2219-T87** (#7 of 13 marginal) passes creep: Larson-Miller rupture
-  stress of 122 MPa against 100 MPa required.
-- **2024-T3** fails creep (83 MPa against 104 MPa) and is not viable.
+- **2219-T87** (#6 of 12 marginal) passes creep: Larson-Miller rupture
+  stress of 118 MPa against 105 MPa required.
+- **2024-T3** fails creep (81 MPa against 109 MPa) and is not viable.
 
 Concorde's skin was RR58 (Al 2618), an Al-Cu-Mg-Ni alloy chosen for
 its creep resistance at sustained elevated temperature. It is not in
@@ -191,7 +192,7 @@ the database, and per this project's rule, materials are not added to
 chase a validation result. 2219-T87 is the closest analogue present.
 
 The tool's top recommendation for this envelope is titanium. That is
-technically defensible at 370-425 K, but it ignores the cost and mass
+technically defensible at 377-434 K, but it ignores the cost and mass
 trade that made aluminium the right answer for a 78-tonne airliner.
 
 ### Apollo Command Module

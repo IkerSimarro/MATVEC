@@ -37,6 +37,7 @@ import warnings
 from dataclasses import dataclass, field, asdict
 
 from core import MATVEC_VERSION
+from core.physics_engine import COMPONENT_LOCATIONS
 
 
 # Canonical envelope field names. Every consumer (CLI, Streamlit,
@@ -108,6 +109,11 @@ class SessionSchema:
     # at the design point." Profile sample format chosen to round-
     # trip cleanly through JSON (lists of length-3 lists).
     flight_profile: tuple = ()
+    # Where the screened part sits: "stagnation" (nose cap, leading edge;
+    # the flow stops, recovery factor 1) or "panel" (skin under a
+    # turbulent boundary layer, recovery factor 0.89). Sets the wall
+    # temperature below Mach 5; see physics_engine.recovery_factor.
+    component_location: str = "stagnation"
 
     # ---- Metadata ----
     vehicle_category: str = "general"
@@ -182,6 +188,7 @@ def dict_to_session(d: dict) -> SessionSchema:
             "design_lifetime_hours",
             # Transient heat solver inputs:
             "panel_thickness_m", "flight_profile",
+            "component_location",
         }
     )
     payload = {k: v for k, v in d.items() if k in known_fields}
@@ -215,6 +222,13 @@ def dict_to_session(d: dict) -> SessionSchema:
         for (t, m, a) in (tuple(sample),)
     ) if raw_profile else ()
 
+    component_location = str(payload.get("component_location", "stagnation"))
+    if component_location not in COMPONENT_LOCATIONS:
+        raise ValueError(
+            f"SessionSchema 'component_location' must be one of "
+            f"{COMPONENT_LOCATIONS}, got {component_location!r}"
+        )
+
     return SessionSchema(
         **numeric,
         vehicle_category=str(payload["vehicle_category"]),
@@ -230,6 +244,7 @@ def dict_to_session(d: dict) -> SessionSchema:
             payload.get("panel_thickness_m", 0.002)
         ),
         flight_profile=coerced_profile,
+        component_location=component_location,
         options=dict(options),
         matvec_version=str(payload.get("matvec_version", MATVEC_VERSION)),
     )

@@ -309,6 +309,20 @@ class TestStreamlitFreeCLI(unittest.TestCase):
 # apply_turbine_override unit semantics
 # ---------------------------------------------------------------------------
 
+
+class TestComponentLocation(unittest.TestCase):
+    """run_session passes the session's component_location to the physics."""
+
+    def test_panel_session_runs_a_panel(self):
+        from dataclasses import replace
+        base = CANONICAL_PRESETS["SR-71 Blackbird"]
+        stag = run_session(base, compile_pdf=False)
+        panel = run_session(replace(base, component_location="panel"),
+                            compile_pdf=False)
+        self.assertEqual(stag.physics.thermal.component_location, "stagnation")
+        self.assertEqual(panel.physics.thermal.component_location, "panel")
+        self.assertAlmostEqual(panel.physics.thermal.T_wall_K, 625.7, delta=0.5)
+
 class TestTurbineOverride(unittest.TestCase):
     """``apply_turbine_override`` lives in core.api. A direct unit test here pins the observable contract
     so a future reorganization of physics_engine doesn't silently

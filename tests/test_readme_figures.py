@@ -46,7 +46,8 @@ class TestValidationPoints(unittest.TestCase):
         self.assertEqual(p.material, "Ti-5Al-2.5Sn")
         self.assertEqual(p.status, "viable")
         self.assertFalse(p.as_substructure)
-        self.assertAlmostEqual(p.T_wall_K, 607.0, delta=1.0)
+        # Skin panel at Mach 3.2, 25 km: recovery factor 0.89 -> 626 K
+        self.assertAlmostEqual(p.T_wall_K, 625.7, delta=0.5)
         self.assertGreater(p.ceiling_K, p.T_wall_max_K)
 
     def test_x15_point_is_flagged_as_substructure(self):
@@ -106,7 +107,8 @@ class TestSr71WorkedExample(unittest.TestCase):
         ):
             self.assertIn(line, self.text)
         self.assertRegex(self.text, r"Ti-5Al-2\.5Sn\s.*viable")
-        self.assertRegex(self.text, r"Ti-6Al-4V\s.*marginal")
+        # Ti-6Al-4V's 625 K ceiling is just below the 626 K skin panel.
+        self.assertRegex(self.text, r"Ti-6Al-4V\s.*not_viable \(thermal fail\)")
         self.assertRegex(self.text, r"2024-T3\s.*not_viable")
 
     def test_reports_the_envelope_numbers(self):

@@ -66,8 +66,10 @@ class TestCandidatesFrame(unittest.TestCase):
         shortlist = self.sr71.viable + self.sr71.marginal
         df = candidates_frame(shortlist)
         self.assertEqual(list(df["Material"]), [c.material.name for c in shortlist])
-        self.assertEqual(list(df["Status"][:2]), ["✓ viable", "✓ viable"])
-        self.assertEqual(df["Status"][2], "⚠ marginal")
+        n_viable = len(self.sr71.viable)
+        self.assertGreater(n_viable, 0)
+        self.assertEqual(list(df["Status"][:n_viable]), ["✓ viable"] * n_viable)
+        self.assertEqual(df["Status"][n_viable], "⚠ marginal")
 
     def test_columns(self):
         df = candidates_frame(self.sr71.viable)
@@ -129,11 +131,16 @@ class TestFailureCounts(unittest.TestCase):
 class TestExplain(unittest.TestCase):
 
     def test_marginal_titanium_explains_the_worst_case(self):
-        match = _run("SR-71 Blackbird").match
-        ti64 = next(c for c in match.marginal if c.material.name == "Ti-6Al-4V")
-        text = "\n".join(explain(ti64, design_lifetime_hours=3000.0))
-        self.assertIn("625 K", text)        # its limit
-        self.assertIn("699 K", text)        # the worst case it misses (engine note)
+        # SR-71 leading edge (stagnation point, 676 K): Ti-5Al-2.5Sn
+        # clears the nominal temperature but not the +15 % worst case.
+        case = next(c for c in VALIDATION_CASES if c.vehicle == "SR-71 Blackbird")
+        match = run_session(
+            dataclasses.replace(case.envelope, component_location="stagnation"),
+            compile_pdf=False).match
+        ti = next(c for c in match.marginal if c.material.name == "Ti-5Al-2.5Sn")
+        text = "\n".join(explain(ti, design_lifetime_hours=3000.0))
+        self.assertIn("755 K", text)        # its limit
+        self.assertIn("777 K", text)        # the worst case it misses (engine note)
         self.assertIn("marginal", text)
 
     def test_creep_line_names_the_lifetime(self):
@@ -164,11 +171,11 @@ class TestStatusColour(unittest.TestCase):
 
     def test_styled_candidates_colours_status_cells_only(self):
         sr71 = _run("SR-71 Blackbird").match
-        df = candidates_frame(sr71.viable[:2])
+        rows = sr71.viable[:1] + sr71.marginal[:1]
+        df = candidates_frame(rows)
         html = styled_candidates(df).to_html()
         status_col = list(df.columns).index("Status")
-        self.assertEqual(_coloured_cells(html, "#17663a"),
-                         {(0, status_col), (1, status_col)})
+        self.assertEqual(_coloured_cells(html, "#17663a"), {(0, status_col)})
         for css in STATUS_CSS.values():
             colour = re.search(r"#[0-9a-f]{6}", css).group(0)
             columns = {col for _, col in _coloured_cells(html, colour)}

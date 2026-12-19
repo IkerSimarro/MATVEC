@@ -157,6 +157,7 @@ def run_session(
         wall_emissivity=session.wall_emissivity,
         characteristic_length_m=session.char_len_m,
         flight_duration_s=session.flight_duration_s,
+        component_location=session.component_location,
     )
 
     # --- 2. turbine override (only for the turbine category) ---

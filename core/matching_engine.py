@@ -33,7 +33,9 @@ from .materials_db import (
     get_materials_by_regime,
     get_strength_at_temperature,
 )
-from .physics_engine import PhysicsResult, E_REF_MPA, ALPHA_REF, THERMAL_RELIEF_FACTOR
+from .physics_engine import (
+    PhysicsResult, E_REF_MPA, ALPHA_REF, THERMAL_RELIEF_FACTOR, recovery_factor,
+)
 from .creep import (
     evaluate_creep,
 )
@@ -400,6 +402,9 @@ def _evaluate_material(
                 flight_duration_s=flight_duration,
                 fallback_mach=float(physics.peak_mach),
                 fallback_alt_km=float(physics.atmosphere.altitude_km),
+                recovery_factor=recovery_factor(
+                    physics.thermal.component_location
+                ),
             )
             transient_status_local = t_result.status
             transient_peak_surface = t_result.peak_surface_K

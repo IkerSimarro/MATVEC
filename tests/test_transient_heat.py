@@ -112,6 +112,23 @@ class TestHeatFluxHelpers(unittest.TestCase):
             _recovery_temp(288.0, 1.0),
         )
 
+    def test_recovery_temp_defaults_to_the_stagnation_point(self):
+        # r = 1: total temperature, 288 * (1 + 0.2 * 4) = 518.4 K
+        self.assertAlmostEqual(_recovery_temp(288.0, 2.0), 518.4, places=6)
+
+    def test_recovery_temp_takes_the_panel_factor(self):
+        # r = 0.89: 288 * (1 + 0.89 * 0.2 * 4) = 493.06 K
+        self.assertAlmostEqual(_recovery_temp(288.0, 2.0, 0.89), 493.056, places=6)
+
+    def test_panel_recovery_factor_lowers_the_surface_asymptote(self):
+        # Long exposure: the surface approaches the recovery temperature,
+        # so a panel (r = 0.89) ends cooler than a stagnation point.
+        al = next(m for m in MATERIALS_DB if m.name == "2024-T3")
+        kw = dict(flight_duration_s=3600.0, fallback_mach=2.0, fallback_alt_km=9.0)
+        stag = integrate_panel(al, 0.002, **kw)
+        panel = integrate_panel(al, 0.002, recovery_factor=0.89, **kw)
+        self.assertLess(panel.peak_surface_K, stag.peak_surface_K - 10.0)
+
 
 # ---------------------------------------------------------------------------
 # Material-status short-circuits
@@ -259,24 +276,30 @@ class TestRealisticEnvelopes(unittest.TestCase):
         self.assertLess(r.peak_backface_K, 380.0)     # < 107 °C
 
     def test_concorde_long_cruise_converges_near_recovery(self):
-        """Concorde 3-h cruise on Al panel: equilibrium ≈ 364 K
-        (lumped-capacitance reference)."""
+        """Concorde 3-h cruise on an Al skin panel (r = 0.89): the
+        surface settles just below the 377 K panel recovery
+        temperature, inside the 363-378 K skin temperatures measured
+        on Concorde."""
         al = _by_name("2024-T3")
         r = integrate_panel(
             al, 0.002, flight_duration_s=10800.0,
             fallback_mach=2.04, fallback_alt_km=18.0, R_n_m=0.40,
+            recovery_factor=0.89,
         )
         self.assertEqual(r.status, "applied")
-        self.assertAlmostEqual(r.peak_surface_K, 364.0, delta=8.0)
+        self.assertGreater(r.peak_surface_K, 363.0)
+        self.assertLess(r.peak_surface_K, 378.0)
 
     def test_sr71_long_cruise_in_titanium_range(self):
-        """SR-71 90 min cruise on 1.5 mm Ti panel: equilibrium near
-        ~583 K (lumped reference). Real SR-71 skin temperatures are
-        reported in the 500-600 K range."""
+        """SR-71 90 min cruise on a 1.5 mm Ti skin panel (r = 0.89):
+        equilibrium near 595 K, below the 626 K panel recovery
+        temperature. NASA gives SR-71 surface temperatures up to
+        about 700 K."""
         ti = _by_name("Ti-6Al-4V")
         r = integrate_panel(
             ti, 0.0015, flight_duration_s=5400.0,
             fallback_mach=3.2, fallback_alt_km=25.0, R_n_m=0.15,
+            recovery_factor=0.89,
         )
         self.assertEqual(r.status, "applied")
         self.assertGreater(r.peak_surface_K, 500.0)

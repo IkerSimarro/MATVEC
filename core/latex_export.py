@@ -17,6 +17,7 @@ from .physics_engine import (
     SIGMA_SB,
     G0,
     R_AIR,
+    recovery_factor,
 )
 from .matching_engine import (
     MatchResult,
@@ -411,6 +412,7 @@ def _sec_input_parameters(
         ("Velocity",                    f"{vel_kmh:,.0f}\\,km/h \\;({th.velocity_ms:,.1f}\\,m/s)"),
         ("Cruise Altitude",             f"{physics.cruise_altitude_km:.1f}\\,km"),
         ("Vehicle Mass",                f"{physics.vehicle_mass_kg:,.0f}\\,kg"),
+        ("Component Location",          _LOCATION_TEX[th.component_location].capitalize()),
         ("Leading Edge Radius",          f"{physics.nose_radius_m:.3f}\\,m"),
         ("Peak G-load",                 f"{physics.peak_g_load:.1f}\\,g"),
         ("Characteristic Length",       f"{physics.characteristic_length_m:.1f}\\,m"),
@@ -506,9 +508,27 @@ def _plasma_sheath_display(th) -> str:
     return r"Yes ($M > 10.0$, alt $< 80$\,km)"
 
 
+_LOCATION_TEX = {"stagnation": "stagnation point", "panel": "skin panel"}
+
+
+def _location_sentence(th) -> str:
+    """One sentence saying where the screened part sits (M < 5)."""
+    if th.component_location == "panel":
+        return (r"$T_{\text{wall}}$ is the recovery temperature of a \textbf{skin panel} "
+                r"under a turbulent boundary layer ($r = \mathrm{Pr}^{1/3} = 0.89$); "
+                r"a nose cap or leading edge on the same vehicle runs hotter, at "
+                f"the stagnation temperature of {th.T_stag_K:.0f}\\,K.")
+    return (r"$T_{\text{wall}}$ is the temperature at a \textbf{stagnation point} "
+            r"(nose cap, wing or inlet leading edge), where the flow is brought to "
+            r"rest ($r = 1$); skin panels away from it run cooler "
+            r"(Section~\ref{sec:component_zones} reports per-zone $T$ and $\sigma$ "
+            r"with locally scaled multipliers).")
+
+
 def _sec_thermal(physics) -> str:
     th = physics.thermal
     atm = physics.atmosphere
+    r_rec = recovery_factor(th.component_location)
 
     lines = [r"\section{Thermal Analysis}\label{sec:thermal}"]
 
@@ -565,20 +585,17 @@ def _sec_thermal(physics) -> str:
             r"heating for $M \geq 5$ (radiative heating is neglected; it becomes "
             r"significant only above about 10\,km/s \cite{tauber1989}). "
             r"This envelope is in the recovery regime --- $T_{\text{wall}}$ is computed "
-            r"directly from the recovery formula with a turbulent recovery factor of "
-            r"$r = 0.85$. Each correlation is applied within its calibrated range. "
-            r"$T_{\text{wall}}$ represents the stagnation-point temperature at the nose tip / "
-            r"leading edge; bulk fuselage temperatures are substantially lower "
-            r"(Section~\ref{sec:component_zones} reports per-zone $T$ and $\sigma$ "
-            r"with locally scaled multipliers). "
+            r"directly from the recovery formula. Each correlation is applied within "
+            r"its calibrated range. "
+            + _location_sentence(th) + " "
             r"Ablative coatings, thermal barrier coatings, and active cooling are "
             r"\textbf{not} modelled --- they would relax the constraint.",
             r"\subsection{Aerodynamic Heating --- Recovery Temperature Model}",
             r"\begin{align}",
             r"T_{\text{wall}} &= T_{\text{amb}}\!\left(1 + r\,\frac{\gamma-1}{2}\,M^2\right),"
-            r"\quad r = 0.85 \text{ (turbulent)} \\",
+            + f"\\quad r = {r_rec:.2f} \\text{{ ({_LOCATION_TEX[th.component_location]})}} \\\\",
             (f"&= {atm.temperature_K:.2f}"
-             f"\\!\\left(1 + 0.85 \\times \\frac{{0.4}}{{2}} \\times {physics.peak_mach:.3f}^2\\right) \\\\"),
+             f"\\!\\left(1 + {r_rec:.2f} \\times \\frac{{0.4}}{{2}} \\times {physics.peak_mach:.3f}^2\\right) \\\\"),
             f"&= {th.T_wall_K:.1f}\\;\\text{{K}}",
             r"\end{align}",
             r"The recovery temperature model is the appropriate thermal framework for sustained "
@@ -619,6 +636,13 @@ def _sec_thermal(physics) -> str:
             r"using category-level multipliers as a first-order approximation. "
             r"Ablative coatings, thermal barrier coatings, and active cooling are \textbf{not} modelled.",
         ]
+        if th.panel_uses_stagnation_value:
+            lines.append(
+                r"\textbf{Skin panel requested.} MATVEC has no skin-panel heating "
+                r"model at Mach~$\geq$~5, so this report screens the panel against "
+                r"the stagnation-point value above. That is conservative: a real "
+                r"panel runs cooler."
+            )
 
         # 1. Sutton-Graves
         lines += [
@@ -2153,8 +2177,10 @@ def _sec_methodology(physics) -> str:
             r"\subsection{Thermal Model --- Recovery Temperature Model}",
             r"The wall temperature is computed directly from the adiabatic wall (recovery) "
             r"temperature formula: "
-            r"$T_{\text{wall}} = T_{\text{amb}}(1 + r\frac{\gamma-1}{2}M^2)$, $r = 0.85$ "
-            r"(turbulent flat-plate recovery factor). "
+            r"$T_{\text{wall}} = T_{\text{amb}}(1 + r\frac{\gamma-1}{2}M^2)$, "
+            r"with $r = 1$ at a stagnation point (the flow is brought to rest) and "
+            r"$r = \mathrm{Pr}^{1/3} = 0.89$ on a skin panel under a turbulent "
+            r"boundary layer. "
             r"This is the physically correct primary model for sustained flight at Mach~$<$~5, "
             r"where aerodynamic heating flux is below the threshold at which radiation equilibrium "
             r"becomes the limiting constraint. "

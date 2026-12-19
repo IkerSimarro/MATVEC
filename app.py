@@ -92,7 +92,7 @@ def main() -> None:
     tab_physics, tab_zones, tab_tradeoffs, tab_export = st.tabs(
         ["Physics & equations", "Per-zone", "Trade-offs", "Export"])
     with tab_physics:
-        show_physics(physics, vehicle_category=vehicle_category)
+        show_physics(physics)
         show_equations()
     with tab_zones:
         show_component_zones(physics, vehicle_category)

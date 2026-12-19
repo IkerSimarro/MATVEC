@@ -129,16 +129,25 @@ def margin_map(candidates: list, *, band_K: float) -> alt.Chart:
 
 _MODEL_LABEL = {"recovery": "recovery temperature", "sutton_graves": "Sutton–Graves"}
 
+# What the wall temperature is called, by where the part sits.
+LOCATION_TEMPERATURE_LABEL = {
+    "stagnation": "Stagnation-point temperature",
+    "panel": "Skin-panel temperature",
+}
+
 
 def wall_temperature_curve(
     alt_km: float, R_n_m: float, epsilon: float, *, mach_max: float,
+    component_location: str = "stagnation",
 ) -> pd.DataFrame:
-    """Nominal nose temperature from Mach 0.3 to mach_max at one altitude,
-    using the pipeline's own models (core.physics_engine.envelope_summary)."""
+    """Nominal wall temperature from Mach 0.3 to mach_max at one altitude
+    and component location, using the pipeline's own models
+    (core.physics_engine.envelope_summary)."""
     machs = np.round(np.arange(0.3, mach_max + 1e-9, 0.05), 2)
     rows = []
     for m in machs:
-        env = envelope_summary(float(m), alt_km, R_n_m=R_n_m, epsilon=epsilon)
+        env = envelope_summary(float(m), alt_km, R_n_m=R_n_m, epsilon=epsilon,
+                               component_location=component_location)
         rows.append({
             "Mach": float(m),
             "Wall temperature (K)": env["T_wall_K"],
@@ -158,9 +167,11 @@ def wall_temperature_chart(physics) -> alt.Chart | None:
     curve = wall_temperature_curve(
         physics.cruise_altitude_km, physics.nose_radius_m,
         physics.wall_emissivity, mach_max=mach_max,
+        component_location=th.component_location,
     )
     x = alt.X("Mach:Q", title="Mach number", scale=alt.Scale(domain=[0, mach_max]))
-    y = alt.Y("Wall temperature (K):Q", title="Nose / leading-edge temperature (K)")
+    y = alt.Y("Wall temperature (K):Q",
+              title=f"{LOCATION_TEMPERATURE_LABEL[th.component_location]} (K)")
     # detail=Model breaks the line at Mach 5, where the model changes.
     line = alt.Chart(curve).mark_line(color=_SERIES, strokeWidth=2).encode(
         x=x, y=y, detail="Model:N")

@@ -343,6 +343,30 @@ class TestPanelThicknessAndProfileRoundTrip(unittest.TestCase):
             dict_to_session(bad)
 
 
+
+class TestComponentLocationRoundTrip(unittest.TestCase):
+    """``component_location`` says where the part sits ("stagnation" or
+    "panel"). Older session JSONs without it load as "stagnation"."""
+
+    def test_default_is_stagnation(self):
+        self.assertEqual(_minimal_session().component_location, "stagnation")
+
+    def test_round_trip(self):
+        from dataclasses import replace
+        s = replace(_minimal_session(), component_location="panel")
+        self.assertEqual(json_to_session(session_to_json(s)).component_location, "panel")
+
+    def test_missing_field_loads_as_stagnation(self):
+        d = session_to_dict(_minimal_session())
+        del d["component_location"]
+        self.assertEqual(dict_to_session(d).component_location, "stagnation")
+
+    def test_unknown_location_is_rejected(self):
+        d = session_to_dict(_minimal_session())
+        d["component_location"] = "wingtip"
+        with self.assertRaises(ValueError):
+            dict_to_session(d)
+
 class TestPresetParity(unittest.TestCase):
     """Every bundled presets/*.json file must (a) parse cleanly via
     json_to_session, and (b) have a matching (vehicle_category, mach)

@@ -46,8 +46,8 @@ class TestMarginMapFrame(unittest.TestCase):
 
     def test_values_match_the_candidate(self):
         df = margin_map_frame(_all(self.match))
-        row = df[df["Material"] == "Ti-6Al-4V"].iloc[0]
-        c = next(c for c in self.match.marginal if c.material.name == "Ti-6Al-4V")
+        row = df[df["Material"] == "Ti-5Al-2.5Sn"].iloc[0]
+        c = next(c for c in self.match.marginal if c.material.name == "Ti-5Al-2.5Sn")
         self.assertEqual(row["Status"], "⚠ marginal")
         self.assertAlmostEqual(row["Thermal margin (K)"], c.thermal_margin_K)
         self.assertAlmostEqual(row["Strength margin (%)"],
@@ -116,6 +116,20 @@ class TestWallTemperatureCurve(unittest.TestCase):
     def test_chart_marks_the_switch(self):
         text = json.dumps(wall_temperature_chart(_session().physics).to_dict())
         self.assertIn("Mach 5", text)
+
+    def test_panel_curve_follows_the_panel_session(self):
+        r = _session(component_location="panel")
+        curve = wall_temperature_curve(25.0, 0.15, 0.85, mach_max=8.0,
+                                       component_location="panel")
+        at_32 = curve[curve["Mach"].round(2) == 3.2].iloc[0]
+        self.assertAlmostEqual(at_32["Wall temperature (K)"], r.physics.thermal.T_wall_K, places=6)
+
+    def test_chart_axis_names_the_location(self):
+        stag = json.dumps(wall_temperature_chart(_session().physics).to_dict())
+        panel = json.dumps(wall_temperature_chart(
+            _session(component_location="panel").physics).to_dict())
+        self.assertIn("Stagnation-point temperature (K)", stag)
+        self.assertIn("Skin-panel temperature (K)", panel)
 
 
 class TestTornadoChart(unittest.TestCase):

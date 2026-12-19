@@ -130,12 +130,26 @@ class TestThermalDisclaimerRewrite(unittest.TestCase):
         """SR-71 (Mach 3.2) — disclaimer must mention both Mach branches."""
         tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
         # Mentions the M<5 recovery regime with explicit recovery factor
-        self.assertIn("r = 0.85", tex)
+        # (default location: stagnation point, r = 1)
+        self.assertIn("r = 1.00", tex)
         self.assertIn("recovery", tex.lower())
         # And mentions the Sutton-Graves branch positively (model selection,
         # not 'not applicable')
         self.assertIn("Sutton-Graves", tex)
         self.assertIn("radiative heating is neglected", tex)
+
+    def test_report_names_the_component_location(self):
+        stag, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
+        self.assertIn("stagnation point", stag)
+        self.assertNotIn("r = 0.85", stag)
+        physics = run_analysis(3.2, 25.0, 30600.0, 0.15, peak_g_load=2.5,
+                               component_location="panel")
+        match = match_materials(physics, vehicle_category="aircraft")
+        panel, _aux = generate_tex_source(physics, match, system_label="Test")
+        self.assertIn("r = 0.89", panel)
+        self.assertIn("skin panel", panel)
+        # The worked substitution uses the same factor
+        self.assertIn(r"1 + 0.89 \times", panel)
 
     def test_m_lt_5_disclaimer_uses_model_selection_framing(self):
         """The disclaimer should frame model choice as a selection rule."""
@@ -616,12 +630,17 @@ class TestReportTypesetting(unittest.TestCase):
         self.assertIn("it is a ranking number, not a margin", self.tex)
 
     def test_summary_names_the_top_ranked_material(self):
-        """viable[0] is the lightest pass for an aircraft, not the highest
-        score (Ti-6Al-2Sn-4Zr-2Mo scores higher than Ti-5Al-2.5Sn)."""
+        """The summary names viable[0], the engine's first-ranked
+        material, not the highest score."""
         self.assertNotIn("highest-scoring", self.tex)
+        first = run_session(CANONICAL_PRESETS["SR-71 Blackbird"],
+                            compile_pdf=False).match.viable[0].material.name
         self.assertIn(
-            r"The top-ranked viable material is \textbf{Ti-5Al-2.5Sn}",
+            rf"The top-ranked viable material is \textbf{{{first}}}",
             self.tex)
+
+    def test_inputs_table_lists_the_component_location(self):
+        self.assertIn(r"Component Location & Stagnation point \\", self.tex)
 
     def test_overstated_margin_note_sits_under_the_table(self):
         """C/SiC's structural margin is over 500 %, so it is flagged with a

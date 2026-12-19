@@ -75,6 +75,9 @@ VALIDATION_CASES: list[ValidationCase] = [
             # over the program's 1966-1999 operational life.
             design_lifetime_hours=3000.0,
             panel_thickness_m=0.0015,
+            # The historical material is the skin, so screen a skin
+            # panel (recovery factor 0.89), not the leading edge.
+            component_location="panel",
             vehicle_category="aircraft",
             system_label="SR-71 Blackbird (validation)",
         ),
@@ -114,6 +117,8 @@ VALIDATION_CASES: list[ValidationCase] = [
             # 7075 and forced the development of Al 2618 (RR58).
             design_lifetime_hours=25000.0,
             panel_thickness_m=0.002,
+            # Skin panel, as for the SR-71 (the nose reaches 397 K).
+            component_location="panel",
             vehicle_category="aircraft",
             system_label="Concorde (validation)",
         ),

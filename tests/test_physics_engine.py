@@ -11,6 +11,7 @@ from core.physics_engine import (
     _sutton_graves,
     _radiation_equilibrium_wall_temperature,
     _classify_regime,
+    envelope_summary,
     run_analysis,
     speed_of_sound_ms,
     SIGMA_SB,
@@ -191,12 +192,14 @@ class TestWallTemperature(unittest.TestCase):
         self.assertEqual(result.thermal.T_wall_SG_uncapped_K, 0.0)
 
     def test_uses_recovery_model_sr71(self):
-        """SR-71 (M=3.2, 25 km) must use recovery model with calibrated T_wall."""
+        """SR-71 (M=3.2, 25 km) uses the recovery model. The default
+        location is a stagnation point, so T_wall is the total
+        temperature, 676 K; NASA Dryden (FS-030) gives surface
+        temperatures up to about 700 K at sustained Mach 3."""
         result = run_analysis(3.2, 25.0, 77000.0, 0.15, peak_g_load=2.5)
         self.assertTrue(result.thermal.uses_recovery_model)
-        # SR-71 recovery temp calibration: ~607–620 K
-        self.assertGreater(result.thermal.T_wall_K, 580.0)
-        self.assertLess(result.thermal.T_wall_K, 650.0)
+        self.assertAlmostEqual(result.thermal.T_wall_K, 675.6, delta=0.5)
+        self.assertLess(result.thermal.T_wall_K, 700.0)
 
     def test_uses_sg_model_x15(self):
         """X-15 (M=6.7) is above Mach 5 threshold — must use SG model."""
@@ -565,6 +568,84 @@ class TestThermalSourceField(unittest.TestCase):
         """Standard aerodynamic run reports thermal_source='aerodynamic'."""
         r = run_analysis(3.2, 25.0, 30600.0, 0.15, peak_g_load=2.5)
         self.assertEqual(r.thermal.thermal_source, "aerodynamic")
+
+
+class TestComponentLocation(unittest.TestCase):
+    """Below Mach 5 the wall temperature depends on where the part sits.
+
+    A stagnation point (nose cap, wing or inlet leading edge) brings the
+    flow to rest, so it reaches the total temperature (recovery factor
+    r = 1). A skin panel under a turbulent boundary layer reaches the
+    recovery temperature with r = Pr^(1/3) = 0.89. Hand values use the
+    ISA ambient temperature and T = T_amb (1 + r (gamma-1)/2 M^2).
+    """
+
+    def _wall(self, mach, alt_km, location):
+        r = run_analysis(mach, alt_km, 1000.0, 0.15,
+                         component_location=location)
+        return r.thermal
+
+    def test_concorde_stagnation_point_is_total_temperature(self):
+        # 18 km: T_amb = 216.65 K; M 2.04 -> 216.65 * 1.83232 = 397.0 K
+        th = self._wall(2.04, 18.0, "stagnation")
+        self.assertAlmostEqual(th.T_wall_K, 397.0, delta=0.5)
+        self.assertAlmostEqual(th.T_wall_K, th.T_stag_K, delta=1e-9)
+
+    def test_concorde_nose_matches_flight_measurement(self):
+        # Concorde's nose probe read about 127 C (400 K) at Mach 2
+        # cruise. The stagnation model must land within 5 K of it.
+        th = self._wall(2.04, 18.0, "stagnation")
+        self.assertLess(abs(th.T_wall_K - 400.0), 5.0)
+
+    def test_concorde_skin_panel_uses_turbulent_recovery(self):
+        # 216.65 * (1 + 0.89 * 0.2 * 2.04^2) = 377.1 K; measured skin
+        # temperatures on Concorde were 363-378 K.
+        th = self._wall(2.04, 18.0, "panel")
+        self.assertAlmostEqual(th.T_wall_K, 377.1, delta=0.5)
+        self.assertGreater(th.T_wall_K, 363.0)
+        self.assertLess(th.T_wall_K, 378.0)
+
+    def test_sr71_leading_edge_and_skin(self):
+        # 25 km: T_amb = 221.65 K; M 3.2
+        self.assertAlmostEqual(
+            self._wall(3.2, 25.0, "stagnation").T_wall_K, 675.6, delta=0.5)
+        self.assertAlmostEqual(
+            self._wall(3.2, 25.0, "panel").T_wall_K, 625.7, delta=0.5)
+
+    def test_default_location_is_stagnation(self):
+        default = run_analysis(2.04, 18.0, 1000.0, 0.15).thermal
+        self.assertEqual(default.component_location, "stagnation")
+        self.assertAlmostEqual(default.T_wall_K, 397.0, delta=0.5)
+
+    def test_location_is_echoed(self):
+        self.assertEqual(
+            self._wall(2.04, 18.0, "panel").component_location, "panel")
+
+    def test_band_and_sea_level_follow_the_location(self):
+        th = self._wall(2.04, 18.0, "panel")
+        self.assertAlmostEqual(th.T_wall_max_K, th.T_wall_K * 1.15, delta=1e-6)
+        # Sea level: 288.15 * (1 + 0.89 * 0.2 * 2.04^2) = 501.6 K
+        self.assertAlmostEqual(th.T_wall_sealevel_K, 501.6, delta=0.5)
+
+    def test_panel_above_mach_5_uses_stagnation_value_and_says_so(self):
+        # MATVEC has no hypersonic panel correlation, so a panel at
+        # Mach >= 5 gets the (hotter, conservative) stagnation value.
+        stag = self._wall(7.0, 30.0, "stagnation")
+        panel = self._wall(7.0, 30.0, "panel")
+        self.assertEqual(panel.T_wall_K, stag.T_wall_K)
+        self.assertTrue(panel.panel_uses_stagnation_value)
+        self.assertFalse(stag.panel_uses_stagnation_value)
+        self.assertFalse(self._wall(2.0, 18.0, "panel").panel_uses_stagnation_value)
+
+    def test_unknown_location_is_rejected(self):
+        with self.assertRaises(ValueError):
+            run_analysis(2.0, 18.0, 1000.0, 0.15, component_location="wing")
+
+    def test_envelope_summary_follows_the_location(self):
+        stag = envelope_summary(2.04, 18.0)
+        panel = envelope_summary(2.04, 18.0, component_location="panel")
+        self.assertAlmostEqual(stag["T_wall_K"], 397.0, delta=0.5)
+        self.assertAlmostEqual(panel["T_wall_K"], 377.1, delta=0.5)
 
 
 if __name__ == "__main__":

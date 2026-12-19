@@ -72,7 +72,7 @@ an assumed 400 K.
 | Stage | Model | Key assumption | Reference |
 |---|---|---|---|
 | Atmosphere | ISA, 7 layers, 0–86 km | Standard day | ICAO Doc 7488 (1993) |
-| Wall temperature, M < 5 | $`T_w = T_\infty\left(1 + r\,\tfrac{\gamma-1}{2}M^2\right)`$, $`r = 0.85`$ | Adiabatic wall, turbulent recovery factor. Band ±15 % on $`T_w`$ | Anderson, *Hypersonic and High-Temperature Gas Dynamics*, 2nd ed. |
+| Wall temperature, M < 5 | $`T_w = T_\infty\left(1 + r\,\tfrac{\gamma-1}{2}M^2\right)`$, $`r = 1`$ at a stagnation point, $`r = 0.89`$ on a skin panel | Adiabatic wall. A stagnation point (nose cap, leading edge) brings the flow to rest; a skin panel uses the turbulent recovery factor $`\mathrm{Pr}^{1/3}`$. Band ±15 % on $`T_w`$ | Anderson, *Hypersonic and High-Temperature Gas Dynamics*, 2nd ed. |
 | Wall temperature, M ≥ 5 | $`\dot q = 1.7415\times10^{-4}\sqrt{\rho/R_n}\;V^3`$, then $`T_w = (\dot q/\varepsilon\sigma)^{1/4}`$, $`\varepsilon = 0.85`$ | Stagnation point, convective heating only, wall in radiative equilibrium. Band ±20 % on $`\dot q`$ | Sutton & Graves (1971), NASA TR R-376 |
 | Required stress | $`\sigma_{req} = 1.5\left(\frac{m\,g\,n}{\pi (L/2)^2} + q_\infty\right) + 0.4\,E\,\alpha\,\Delta T`$ | Load spread over a disc whose diameter is the vehicle length $`L`$; $`\Delta T = T_w - T_\infty`$; $`E`$, $`\alpha`$ per material; 0.4 is an assumed relief factor for constrained thermal expansion | 1.5 = ultimate factor of safety, 14 CFR / CS 25.303 |
 | Strength at temperature | Tabulated strength vs. temperature per material, interpolated | One curve per material, no A/B-basis distinction | MMPDS-17, *ASM Handbook*, manufacturer data sheets |
@@ -106,28 +106,29 @@ by `scripts/run_validation.py` and `scripts/make_readme_figures.py`.
 
 ---
 
-## Worked example: SR-71
+## Worked example: SR-71 skin panel
 
-The bundled SR-71 preset: Mach 3.2 at 25 km, 30,600 kg, 2.5 g, 3,000 h design
+An SR-71 skin panel: Mach 3.2 at 25 km, 30,600 kg, 2.5 g, 3,000 h design
 lifetime.
 
 1. **Atmosphere.** At 25 km, $`T_\infty`$ = 221.7 K; Mach 3.2 is V = 955 m/s.
-2. **Wall temperature.** Below Mach 5, so the recovery-temperature model:
-   $`T_w`$ = 607 K nominal, 516–699 K with the ±15 % band. The screen uses
-   699 K as the worst case.
+2. **Wall temperature.** Below Mach 5, so the recovery-temperature model with
+   the skin-panel recovery factor 0.89: $`T_w`$ = 626 K nominal, 532–720 K with
+   the ±15 % band. The screen uses 720 K as the worst case. (A leading edge on
+   the same aircraft is a stagnation point and reaches 676 K.)
 3. **Required stress.** The mechanical term is 0.028 MPa, so $`\sigma_{req}`$
    is almost all thermal stress and depends on each material's stiffness and
    expansion.
 4. **Screen.**
 
-| Material | Temperature limit | $`\sigma_{req}`$ | Strength at 607 K | Verdict | Why |
+| Material | Temperature limit | $`\sigma_{req}`$ | Strength at 626 K | Verdict | Why |
 |---|---|---|---|---|---|
-| Ti-5Al-2.5Sn | 755 K | 160 MPa | 585 MPa | **viable** | Limit clears the 699 K worst case; creep passes at 3,000 h |
-| Ti-6Al-4V | 625 K | 151 MPa | 655 MPa | **marginal** | Limit clears 607 K nominal but not 699 K worst case |
-| 2024-T3 | 423 K | 262 MPa | 90 MPa | **not viable** | Limit is far below even the nominal 607 K; strength and creep also fail |
+| Ti-5Al-2.5Sn | 755 K | 167 MPa | 552 MPa | **viable** | Limit clears the 720 K worst case; creep passes at 3,000 h |
+| Ti-6Al-4V | 625 K | 159 MPa | 612 MPa | **not viable** | Limit is 1 K below the 626 K nominal temperature |
+| 2024-T3 | 423 K | 274 MPa | 90 MPa | **not viable** | Limit is far below the nominal 626 K; strength and creep also fail |
 
-Of the 97 materials, 2 are viable, 6 marginal (Ti-6Al-4V and five
-ceramic-matrix composites) and 49 not viable. The other
+Of the 97 materials, 2 are viable, 5 marginal (five ceramic-matrix
+composites, which MATVEC ranks last below Mach 5) and 50 not viable. The other
 40 (heat-shield materials, ultra-high-temperature ceramics, polymer
 composites, refractory metals and general engineering materials) are
 filtered out up front for an aircraft in this regime. The real SR-71 was

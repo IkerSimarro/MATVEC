@@ -7,10 +7,26 @@ from core.physics_engine import STRUCTURAL_SAFETY_FACTOR
 
 from ui.charts import wall_temperature_chart
 
-_WINGED = ("aircraft", "hypersonic_aircraft", "hypersonic_missile")
+
+def location_caption(th) -> str | None:
+    """What the wall temperature stands for, given the component location.
+    None in turbine mode, where the temperature is an input."""
+    if th.thermal_source == "turbine_inlet_override":
+        return None
+    if th.panel_uses_stagnation_value:
+        return ("Skin panel requested, but MATVEC has no skin-panel heating "
+                "model at Mach ≥ 5: this is the stagnation-point value, so the "
+                "screen is conservative for a panel.")
+    if th.component_location == "panel":
+        return ("This is a skin-panel value (turbulent boundary layer, recovery "
+                f"factor 0.89). The nose cap and leading edges reach the "
+                f"stagnation temperature, {th.T_stag_K:.0f} K.")
+    return ("This is a stagnation-point value (nose cap, wing or inlet leading "
+            "edge). A skin panel on the same vehicle runs cooler: set the "
+            "component location to skin panel to screen one.")
 
 
-def show_physics(physics, vehicle_category: str = "general") -> None:
+def show_physics(physics) -> None:
     """Wall temperature, loads and free-stream conditions."""
     th = physics.thermal
     st_res = physics.structural
@@ -42,10 +58,9 @@ def show_physics(physics, vehicle_category: str = "general") -> None:
             f"where the code changes model, not a physical effect: it shows how "
             f"far the two models disagree there."
         )
-    if vehicle_category in _WINGED:
-        st.caption("This is the nose / leading-edge value. Skin away from the "
-                   "nose runs cooler (see the Per-zone tab), so the main table "
-                   "is conservative for most of the airframe.")
+    caption = location_caption(th)
+    if caption:
+        st.caption(caption)
 
     st.subheader("Loads")
     st.caption(
@@ -78,10 +93,13 @@ def show_equations() -> None:
     st.caption("Wall temperature, model chosen by Mach number")
     st.latex(
         r"T_{wall} = \begin{cases}"
-        r"T_{\infty}\left(1 + r\,\frac{\gamma-1}{2}M^2\right), \; r = 0.85 & M < 5 \\[4pt]"
+        r"T_{\infty}\left(1 + r\,\frac{\gamma-1}{2}M^2\right) & M < 5 \\[4pt]"
         r"\left(\dfrac{q_{conv}}{\varepsilon\,\sigma_{SB}}\right)^{1/4} & M \geq 5"
         r"\end{cases}"
     )
+    st.caption("Recovery factor r = 1 at a stagnation point (the flow is "
+               "brought to rest); r = Pr^(1/3) = 0.89 on a skin panel under a "
+               "turbulent boundary layer.")
     st.caption("Sutton–Graves stagnation-point heat flux, M ≥ 5 "
                "(ρ in kg/m³, R_n in m, V in m/s, q in W/m²)")
     st.latex(r"q_{conv} = C \sqrt{\frac{\rho}{R_n}}\,V^3, \quad C = 1.7415 \times 10^{-4}")
