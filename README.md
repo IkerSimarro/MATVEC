@@ -12,6 +12,12 @@ reports which are viable, which are marginal, and why the rest fail.
 [Validation](#validation) · [Worked example](#worked-example-sr-71) ·
 [Limitations](#limitations)
 
+<video src="docs/video/matvec-promo.mp4" poster="docs/video/poster.png" controls muted playsinline width="100%"></video>
+
+*A 60-second tour on the SR-71 envelope ([MP4](docs/video/matvec-promo.mp4)).
+Every number in it comes from a real run of the app (see
+[Promo video](#promo-video)).*
+
 ![MATVEC on the SR-71 envelope: example chips and the flight-envelope bar, then wall temperature, viable count and main rejection reason](docs/img/hero.png)
 
 The main inputs sit in a bar under the title, so changing one and seeing
@@ -155,7 +161,7 @@ MATVEC lands in the right family.
 
 ## Run it
 
-Tested on Python 3.11 and 3.13.
+Tested on Python 3.11, 3.12 and 3.13.
 
 ```bash
 git clone https://github.com/IkerSimarro/MATVEC.git
@@ -164,8 +170,11 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-**Tests:** `python -m pytest` (about 40 s). GitHub Actions runs them on
-every push; the two tests that compile a PDF skip when `pdflatex` is absent.
+**Tests:** `python -m pytest` (about a minute). GitHub Actions runs them on
+every push. The tests that compile a PDF skip when `pdflatex` is absent, so
+a second job installs the TeX packages Streamlit Cloud uses
+([packages.txt](packages.txt)) and compiles the report for five envelopes,
+failing on any LaTeX error or line that runs into the margin.
 
 **Command line**, no Streamlit needed:
 
@@ -182,6 +191,21 @@ texlive-latex-extra texlive-fonts-recommended texlive-science`). Without it,
 ```bash
 python scripts/run_validation.py
 python scripts/make_readme_figures.py
+```
+
+### Promo video
+
+The video is drawn from HTML scenes, frame by frame, with Playwright and
+encoded with ffmpeg. Its numbers come from a real SR-71 run and its app
+shots from screenshots of the running app, so it is rebuilt rather than
+edited. It needs Node, Playwright with Chromium and ffmpeg, plus `pdflatex`
+and `pdftoppm` for the report pages.
+
+```bash
+python scripts/promo/video_data.py         # SR-71 run -> numbers, report pages
+streamlit run app.py --client.toolbarMode viewer   # in a second terminal
+node scripts/promo/capture_app.js           # app screenshots
+node scripts/promo/render.js                # docs/video/matvec-promo.mp4
 ```
 
 ---
@@ -220,8 +244,10 @@ ui/                       Streamlit page sections
 matvec/                   Command-line interface (python -m matvec)
 presets/                  Example envelopes as JSON
 scripts/                  Validation run, README figure, hero screenshot
+  promo/                  Promo video: run data, app screenshots, HTML scenes, renderer
 tests/                    pytest suite (run by .github/workflows/tests.yml)
 docs/img/                 README images
+docs/video/               Promo video and its poster frame
 static/fonts/             Self-hosted Source Serif 4 and IBM Plex Mono (SIL OFL 1.1)
 VALIDATION.md             Six historical vehicles: method, results, discussion
 ```
