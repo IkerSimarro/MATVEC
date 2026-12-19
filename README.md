@@ -51,7 +51,10 @@ temperature limit to clear the worst case of the wall-temperature band;
 clearing only the nominal value is *marginal*. A **structural** pass needs
 strength at temperature at least 20 % above the required stress, and a
 **creep** pass needs Larson–Miller rupture stress at least 20 % above it
-over the design lifetime.
+over the design lifetime. One rule overrides the checks: below Mach 5
+(except for turbines), a ceramic-matrix composite is at best *marginal* and
+listed last, because it is brittle and costly where titanium or steel will
+do.
 
 Above 1200 K (and always for re-entry and hypersonic aircraft, never for
 turbines) MATVEC also lists heat-shield materials (ablators, tiles, RCC)
@@ -117,7 +120,8 @@ lifetime.
 | Ti-6Al-4V | 625 K | 151 MPa | 655 MPa | **marginal** | Limit clears 607 K nominal but not 699 K worst case |
 | 2024-T3 | 423 K | 262 MPa | 90 MPa | **not viable** | Limit is far below even the nominal 607 K; strength and creep also fail |
 
-Of the 97 materials, 2 are viable, 6 marginal and 49 not viable. The other
+Of the 97 materials, 2 are viable, 6 marginal (Ti-6Al-4V and five
+ceramic-matrix composites) and 49 not viable. The other
 40 (heat-shield materials, ultra-high-temperature ceramics, polymer
 composites, refractory metals and general engineering materials) are
 filtered out up front for an aircraft in this regime. The real SR-71 was

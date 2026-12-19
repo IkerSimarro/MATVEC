@@ -197,6 +197,21 @@ def ranking_rule(vehicle_category: str, *, deprioritised: bool = False) -> str:
     return rule
 
 
+def marginal_rule(*, deprioritised: bool = False) -> str:
+    """What *marginal* means, for the caption above the table.
+
+    ``deprioritised`` adds the engine's other source of marginal rows:
+    below Mach 5 it turns a viable ceramic-matrix composite into marginal
+    (MaterialCandidate.deprioritised), whatever its margins.
+    """
+    rule = ("*marginal* means the limit is inside the uncertainty band or "
+            "a margin is under 20 %")
+    if deprioritised:
+        rule += ("; below Mach 5, ceramic-matrix composites are marginal "
+                 "at best")
+    return rule
+
+
 # Short on-screen headers so the table fits the page width; the
 # full meaning is in each header's tooltip.
 _COLUMN_CONFIG = {
@@ -283,13 +298,12 @@ def show_materials(
     if not rows:
         st.write("No materials in this view.")
         return
-    order = ranking_rule(vehicle_category,
-                         deprioritised=any(c.deprioritised for c in rows))
+    deprioritised = any(c.deprioritised for c in rows)
+    order = ranking_rule(vehicle_category, deprioritised=deprioritised)
     st.caption(
         f"In MATVEC's ranking order: viable, then marginal, then not viable; "
-        f"within each, {order}. Margin (K) is "
-        f"the limit minus the nominal temperature; *marginal* means the "
-        f"limit is inside the uncertainty band or a margin is under 20 %."
+        f"within each, {order}. Margin (K) is the limit minus the nominal "
+        f"temperature; {marginal_rule(deprioritised=deprioritised)}."
     )
     st.dataframe(
         styled_candidates(candidates_frame(rows, show_soak=show_soak,
