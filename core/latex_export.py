@@ -1,7 +1,8 @@
 """
 MATVEC LaTeX PDF Export Module
 ================================
-Step 5: Generates a professional 13-section technical report as LaTeX/PDF.
+Generates the technical report as LaTeX source and, if pdflatex is
+installed, as a PDF.
 """
 
 import math
@@ -16,9 +17,6 @@ from .physics_engine import (
     SIGMA_SB,
     G0,
     R_AIR,
-    RECOVERY_FACTOR,
-    GAMMA_AIR,
-    STRUCTURAL_SAFETY_FACTOR,
 )
 from .matching_engine import (
     MatchResult,
@@ -31,7 +29,7 @@ from .surrogate import find_nearest_candidates, get_model_version
 
 
 # ---------------------------------------------------------------------------
-# Category labels (duplicated from app.py to avoid circular import)
+# Category labels (the report keeps its own copy so core/ never imports ui/)
 # ---------------------------------------------------------------------------
 
 _CATEGORY_LABELS = {
@@ -60,7 +58,7 @@ _VEHICLE_CATEGORY_LABELS = {
 
 
 # ---------------------------------------------------------------------------
-# Per-vehicle reference fuel (Item 5 of the six-improvement plan)
+# Per-vehicle reference fuel
 # ---------------------------------------------------------------------------
 # Hoists the previously-inline fuel labels out of _sec_propulsion so each
 # category's reference fuel is a single readable line, easy to override or
@@ -243,9 +241,13 @@ _ALL_BIBITEMS = {
         r"\bibitem{icao7488} International Civil Aviation Organization (1993). "
         r"\textit{Manual of the ICAO Standard Atmosphere}, 3rd ed. ICAO Doc 7488.",
     "milhdbk5":
-        r"\bibitem{milhdbk5} U.S.\ Department of Defense (2003). "
-        r"\textit{Metallic Materials Properties Development and Standardization (MMPDS-17)}, "
-        r"formerly MIL-HDBK-5.",
+        r"\bibitem{milhdbk5} Battelle Memorial Institute. "
+        r"\textit{Metallic Materials Properties Development and Standardization (MMPDS-17)}. "
+        r"U.S.\ Federal Aviation Administration. Successor to MIL-HDBK-5.",
+    "far25":
+        r"\bibitem{far25} U.S.\ Federal Aviation Administration. "
+        r"14 CFR \S 25.303, \textit{Factor of safety}; "
+        r"EASA CS 25.303 is equivalent.",
     "asmhandbook":
         r"\bibitem{asmhandbook} ASM International (1990--2022). "
         r"\textit{ASM Handbook}, Vols.\ 1 \& 2. Materials Park, OH.",
@@ -277,7 +279,7 @@ _ALL_BIBITEMS = {
         r"\textit{Material Property Data}. Available: matweb.com.",
 }
 
-_ALWAYS_CITE = {"sutton1971", "tauber1989", "icao7488", "milhdbk5",
+_ALWAYS_CITE = {"sutton1971", "tauber1989", "icao7488", "milhdbk5", "far25",
                 "asmhandbook", "cedillos2016", "fahrenholtz2017"}
 
 
@@ -414,8 +416,7 @@ def _sec_input_parameters(
         ("Characteristic Length",       f"{physics.characteristic_length_m:.1f}\\,m"),
         ("Flight Duration",             f"{physics.flight_duration_s:.0f}\\,s"),
     ]
-    # Phase-7 schema additions: surface design_lifetime_hours and
-    # panel_thickness_m so a reader can verify what values drove the
+    # Show design_lifetime_hours and panel_thickness_m so a reader can verify what values drove the
     # creep + transient screening sections. Both are session-level
     # fields (not on PhysicsResult); they reach this function via the
     # ``generate_tex_source`` kwargs and are optional so older
@@ -519,7 +520,7 @@ def _sec_thermal(physics) -> str:
     # injected a hot-section temperature (thermal_source ==
     # "turbine_inlet_override") we replace the Sutton-Graves / recovery
     # derivation entirely with a short framing paragraph and a compact
-    # results table that omits q_conv, q_rad, epsilon (those are computed
+    # results table that omits q_conv and epsilon (those are computed
     # from the aerodynamic stub for back-compat but carry no information
     # in this branch).
     thermal_source = getattr(th, "thermal_source", "aerodynamic")
@@ -556,13 +557,13 @@ def _sec_thermal(physics) -> str:
 
     if th.uses_recovery_model:
         # --- Recovery Temperature Model (M < 5) ---
-        # Item 3 of the six-improvement plan: positive, model-selection framing
-        # — say what the tool uses, not what it is "not applicable" for.
+        # Say which model the tool uses, not what it is "not applicable" for.
         lines += [
             r"\textbf{Model scope.} "
             r"MATVEC selects the thermal model by Mach number: adiabatic wall (recovery) "
             r"temperature for sustained flight at $M < 5$, and Sutton-Graves convective "
-            r"heating with the Tauber-Sutton radiative addition for $M \geq 5$. "
+            r"heating for $M \geq 5$ (radiative heating is neglected; it becomes "
+            r"significant only above about 10\,km/s \cite{tauber1989}). "
             r"This envelope is in the recovery regime --- $T_{\text{wall}}$ is computed "
             r"directly from the recovery formula with a turbulent recovery factor of "
             r"$r = 0.85$. Each correlation is applied within its calibrated range. "
@@ -602,7 +603,7 @@ def _sec_thermal(physics) -> str:
         ]
 
     else:
-        # --- Sutton-Graves + Tauber-Sutton Model (M >= 5) ---
+        # --- Sutton-Graves Model (M >= 5) ---
         lines += [
             r"\textbf{Model scope and limitations.} "
             r"The heating calculation below uses the Sutton-Graves convective correlation, "
@@ -636,22 +637,13 @@ def _sec_thermal(physics) -> str:
              r"Source: Sutton \& Graves (1971) \cite{sutton1971}."),
         ]
 
-        # 2. Radiative heating
-        lines.append(r"\subsection{Radiative Heating}")
-        if th.q_rad_Wm2 > 0:
-            lines += [
-                r"Radiative heating is significant at this velocity. "
-                r"Tauber-Sutton correlation \cite{tauber1989}:",
-                r"\begin{align}",
-                r"q_{\text{rad}} &= C_{\text{rad}}\, \rho^{1.22}\, R_n^{0.5}\, V^{3.5} \\",
-                f"&= {_fmt_sci(th.q_rad_Wm2, 4)}\\;\\text{{W/m}}^2",
-                r"\end{align}",
-            ]
-        else:
-            lines.append(
-                f"Radiative heating negligible at "
-                f"$V = {th.velocity_ms:.0f}$\\,m/s $< 6000$\\,m/s."
-            )
+        # 2. Radiative heating is neglected below ~10 km/s
+        lines.append(
+            r"Shock-layer radiative heating is neglected: it becomes significant only "
+            r"above about 10\,km/s \cite{tauber1989}, and here "
+            f"$V = {th.velocity_ms:.0f}$\\,m/s. "
+            r"Hence $q_{\text{total}} = q_{\text{conv}}$."
+        )
 
         # 3. Radiation-equilibrium wall temperature
         lines += [
@@ -676,8 +668,6 @@ def _sec_thermal(physics) -> str:
             _t_stag_row(th),
             (r"$q_{\text{conv}}$",
              f"{_fmt_sci(th.q_conv_Wm2, 3)}\\,W/m$^2$"),
-            (r"$q_{\text{rad}}$",
-             f"{_fmt_sci(th.q_rad_Wm2, 3)}\\,W/m$^2$"),
             (r"$q_{\text{total}}$",
              f"{_fmt_sci(th.q_total_Wm2, 3)}\\,W/m$^2$"),
             (r"$T_{\text{wall}}$, sea-level worst case",
@@ -786,7 +776,7 @@ def _sec_structural(physics, vehicle_category: str = "general") -> str:
          r"reference thermal stress and to the per-material thermal stress in the "
          r"feasibility screen."),
         "",
-        r"\textbf{Combined Requirement (MIL-HDBK-5 \cite{milhdbk5}, safety factor $1.5\times$):}",
+        r"\textbf{Combined Requirement (factor of safety $1.5$, 14 CFR / CS 25.303 \cite{far25}):}",
         r"\begin{align}",
         (f"\\sigma_{{\\text{{req}}}} &= 1.5 \\times "
          f"(\\sigma_{{\\text{{inertial}}}} + \\sigma_q) + \\sigma_{{\\text{{th,ref}}}} "
@@ -801,7 +791,7 @@ def _sec_structural(physics, vehicle_category: str = "general") -> str:
          _fmt_mpa_sci(s.sigma_inertial_MPa)),
         (r"Dynamic pressure $q_{\text{dyn}} / 10^6$ (raw)",
          f"{q_dyn_MPa:.4f}\\,MPa"),
-        (r"Combined $\times 1.5$ (MIL-HDBK-5) $\sigma_{\text{comb}}$",
+        (r"Combined $\times 1.5$ (factor of safety) $\sigma_{\text{comb}}$",
          f"{s.sigma_combined_MPa:.1f}\\,MPa"),
         (r"Reference thermal stress $\sigma_{\text{th,ref}}$",
          f"{s.sigma_thermal_ref_MPa:.1f}\\,MPa"),
@@ -983,8 +973,7 @@ def _sec_propulsion(physics, vehicle_category: str = "general") -> str:
         ])
 
     # --- Propulsive vehicles: fuel-mass table applies ---
-    # Primary fuel row comes from _PRIMARY_FUEL_BY_CATEGORY (Item 5 of the
-    # six-improvement plan); secondary rows (HTPB for missiles, LH2 for
+    # Primary fuel row comes from _PRIMARY_FUEL_BY_CATEGORY; secondary rows (HTPB for missiles, LH2 for
     # general/comparison) are appended inline because their roles are
     # category-specific context, not a vehicle-level "primary" fuel.
     primary = _resolve_primary_fuel(vehicle_category, physics.peak_mach)
@@ -1213,7 +1202,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
 
     # Lazy import: keeps matplotlib (transitively pulled by core.sensitivity)
     # off the import path for PDFs that don't include this section.
-    from core.sensitivity import _INPUT_DISPLAY_NAMES
+    from core.sensitivity import INPUT_DISPLAY_NAMES
 
     spec = sensitivity.spec
     lines = [
@@ -1281,7 +1270,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
         label = _tex_escape(r.robustness_label)
         cell  = f"{r.n_scenarios_viable} / {r.n_scenarios_total}"
         crit  = _tex_escape(
-            _INPUT_DISPLAY_NAMES.get(r.critical_input, r.critical_input)
+            INPUT_DISPLAY_NAMES.get(r.critical_input, r.critical_input)
         )
         lines.append(f"{name} & {label} & {cell} & {crit} \\\\")
     lines.append(r"\bottomrule")
@@ -1307,7 +1296,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
         for m in knife_edges:
             n_drops   = m.n_scenarios_total - m.n_scenarios_viable
             crit      = _tex_escape(
-                _INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input)
+                INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input)
             )
             pct       = delta_pct_for.get(m.critical_input, 0.10) * 100
             name_esc  = _tex_escape(m.material_name)
@@ -1320,7 +1309,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
             )
         for m in borderlines:
             crit      = _tex_escape(
-                _INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input)
+                INPUT_DISPLAY_NAMES.get(m.critical_input, m.critical_input)
             )
             name_esc  = _tex_escape(m.material_name)
             frac_pct  = m.robustness_fraction * 100
@@ -1336,7 +1325,7 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
 
 
 def _sec_component_zones(physics, match: MatchResult) -> str:
-    """Per-zone material recommendations (Item 6 of the six-improvement plan).
+    """Per-zone material recommendations.
 
     The whole-vehicle MatchResult rendered in Section~\\ref{sec:materials}
     represents the *worst* zone of the vehicle --- the leading edge or
@@ -1777,8 +1766,8 @@ def _sec_creep_evaluation(
 
     Returns an empty string when ``design_lifetime_hours`` is below
     the 1000-hour threshold — the creep stage is essentially a no-op
-    there and the section would clutter the report. Mirrors the UI
-    banner in ``app.py`` which uses the same threshold.
+    there and the section would clutter the report. The UI banner in
+    ``ui/materials_table.py`` uses the same threshold.
     """
     if design_lifetime_hours < 1000.0:
         return ""
@@ -2165,7 +2154,8 @@ def _sec_methodology(physics) -> str:
             r"correlation (NASA TR-R-376 \cite{sutton1971}), building on the Detra-Hidalgo framework. "
             r"Valid for hypersonic blunt-body stagnation-point heating; accuracy $\pm20\%$ for "
             r"$M \geq 5$. "
-            r"Tauber-Sutton radiative heating \cite{tauber1989} is added for $V \geq 6000$\,m/s. "
+            r"Shock-layer radiative heating is neglected (significant only above about "
+            r"10\,km/s \cite{tauber1989}). "
             r"Wall temperature is the radiation-equilibrium value $T_{\text{wall}} = "
             r"(q_{\text{total}} / \varepsilon\sigma_{SB})^{1/4}$.",
         ])
@@ -2190,10 +2180,11 @@ def _sec_methodology(physics) -> str:
         thermal_limitation,
         "",
         r"\subsection{Structural Model}",
-        r"Simplified beam theory with the MIL-HDBK-5 structural safety factor of "
-        r"$1.5\times$ \cite{milhdbk5}. "
-        r"Uniform stress distribution assumption yields a conservative lower bound on peak stress "
-        r"for non-uniform geometries. "
+        r"The mechanical stress is the inertial load plus dynamic pressure spread uniformly "
+        r"over a reference cross-section $\pi (L/2)^2$, multiplied by the ultimate factor of "
+        r"safety of $1.5$ (14 CFR / CS 25.303 \cite{far25}). "
+        r"For most envelopes this term is small next to the restrained thermal stress, so the "
+        r"requirement is dominated by thermal stress. "
         r"Reference constants $E_{\text{ref}} = 200$\,GPa and "
         r"$\alpha_{\text{ref}} = 12 \times 10^{-6}$\,K$^{-1}$ define the structural requirement "
         r"and are used directly for polymer matrix composites; "
@@ -2313,8 +2304,7 @@ def generate_tex_source(
     keeps the headless CLI and regression-snapshot tests backwards-
     compatible, since neither asks for sensitivity data.
     """
-    now = datetime.datetime.utcnow()
-    ts  = now.isoformat(timespec="seconds") + "Z"
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     label_esc = _tex_escape(system_label)
 

@@ -1,17 +1,25 @@
 """
-MATVEC Matching Engine — Step 3
-Applies a three-stage filter+ranking pipeline to the 56-entry materials database
-given a PhysicsResult from the physics engine.
+MATVEC matching engine: screen and rank every material in the database
+against one flight envelope (a PhysicsResult from physics_engine).
 
-Pipeline:
-  Stage 1: Regime filter — discard materials not rated for the flight regime
-  Stage 2: Thermal filter — service_temp_air_K and oxidation_max_temp_K vs T_wall
-  Stage 3: Structural filter — temperature-adjusted strength vs sigma_tensile_required
+Pipeline (match_materials):
+  1. Candidate filters: flight-regime rating, vehicle-category exclusions,
+     density ceiling (mass-critical categories). When the vehicle needs an
+     ablative / TPS layer (T_wall >= 1200 K, or reentry / hypersonic
+     aircraft), TPS materials are admitted as coatings.
+  2. Per-material checks (_evaluate_material):
+       thermal    — service / oxidation ceiling vs nominal and worst-case T_wall
+       structural — strength at temperature vs a material-specific required
+                    stress (mechanical load x 1.5 + restrained thermal stress)
+       transient  — for flights shorter than 300 s, the peak back-face
+                    temperature from a 1D conduction solve replaces T_wall
+       creep      — Larson-Miller rupture stress at (T, design lifetime)
+  3. With an ablative layer, metals are re-checked as the substructure
+     under it, at an assumed soak temperature.
+  4. Partition into viable / marginal / not_viable / regime_rejected and a
+     separate tps_coatings list, then rank (see match_materials).
 
-Output: MatchResult with viable / marginal / not_viable / regime_rejected lists,
-all ranked by composite score. Feeds directly into the Step 4 Streamlit UI.
-
-Dependencies: materials_db, physics_engine (project modules); dataclasses (stdlib).
+Dependencies: materials_db, physics_engine, creep, transient_heat.
 """
 
 __version__ = "1.0.0"
@@ -27,7 +35,6 @@ from .materials_db import (
 )
 from .physics_engine import PhysicsResult, E_REF_MPA, ALPHA_REF, THERMAL_RELIEF_FACTOR
 from .creep import (
-    CREEP_MARGIN_FRACTION,
     evaluate_creep,
 )
 from .transient_heat import integrate_panel
@@ -62,7 +69,7 @@ _LARGE_SCORE = 1e6
 
 # Physics-driven thresholds (these replace category-only gating)
 TPS_UNLOCK_TEMP_K             = 1200.0   # T_wall above which TPS materials unlock for ANY category
-                                          # (public constant — also imported by app.py and latex_export.py
+                                          # (public constant — also imported by latex_export.py
                                           # so the threshold is defined exactly once)
 _ABLATIVE_SUBSTRATE_T_FLOOR_K = 400.0    # Backside soak temperature floor for substrate-mode evaluation
 _ABLATIVE_DENSITY_CEILING_K   = 8500.0   # Density ceiling raised to this when ablative-unlock is active
@@ -80,7 +87,7 @@ _SUBSTRATE_METAL_CATEGORIES = frozenset({"titanium", "steel", "aluminum", "nicke
 @dataclass
 class MaterialCandidate:
     material: MaterialEntry
-    thermal_ceiling_K: float           # min(service_temp_air_K, oxidation_max_temp_K)
+    thermal_ceiling_K: float           # max(min(service, oxidation limit), coated limit)
     thermal_margin_K: float            # ceiling - T_wall_K  (negative = fail)
     strength_at_T_wall_MPa: float      # get_strength_at_temperature(mat, T_wall_K)
     sigma_req_material_MPa: float      # material-specific structural requirement
@@ -88,10 +95,13 @@ class MaterialCandidate:
     thermal_status: str                # "pass" / "marginal" / "fail"
     structural_status: str             # "pass" / "marginal" / "fail"
     overall_status: str                # "viable" / "marginal" / "not_viable"
-    score: float                       # thermal_margin_fraction (primary ranking key)
+    score: float                       # min(thermal, structural) margin fraction; blended with a
+                                       # specific-strength margin for aircraft / hypersonic categories
     notes: list                        # per-material warnings/observations
     evaluation_mode: str = "direct"    # "direct" (T_wall) or "substrate" (T_soak under ablative coating)
-    # ---- Creep / lifecycle fields (Phase 3 of the lifecycle rollout) ----
+    deprioritised: bool = False        # True when a ranking penalty applies (CMCs below Mach 5);
+                                       # such candidates are listed after all others in their list
+    # ---- Creep / lifecycle fields ----
     # Populated by ``_evaluate_creep_for_candidate`` when ``match_materials``
     # is called with ``design_lifetime_hours``. At the default 1.0 h
     # lifetime the creep stage is a no-op for nearly all materials
@@ -110,7 +120,7 @@ class MaterialCandidate:
     creep_data_source: str = ""
     creep_extrapolated: bool = False
 
-    # ---- Transient-heat fields (Phase 7 of the lifecycle rollout) ----
+    # ---- Transient-heat fields ----
     # Populated when ``match_materials`` is called with a
     # ``flight_profile`` (or ``flight_duration_s`` short enough to
     # trigger transient evaluation). At long sustained flights the
@@ -133,8 +143,8 @@ class MaterialCandidate:
 class MatchResult:
     physics: PhysicsResult
     vehicle_category: str              # category key passed to match_materials
-    viable: list                       # MaterialCandidate — both pass, score desc
-    marginal: list                     # MaterialCandidate — no fail, ≥1 marginal, score desc
+    viable: list                       # MaterialCandidate — no fail, no marginal; ranked (see match_materials)
+    marginal: list                     # MaterialCandidate — no fail, ≥1 marginal; ranked like viable
     not_viable: list                   # MaterialCandidate — ≥1 fail, score desc (nearest-miss first)
     regime_rejected: list              # MaterialEntry — not rated for this regime
     no_material_viable: bool           # True when viable is empty
@@ -156,9 +166,6 @@ def _thermal_status(
     material: MaterialEntry,
     T_wall_K: float,
     T_wall_max_K: float,
-    T_wall_SG_uncapped_K: float,
-    vehicle_category: str,
-    uses_recovery_model: bool = False,
 ) -> tuple:
     """
     Returns (status, ceiling_K, margin_K, notes).
@@ -169,9 +176,8 @@ def _thermal_status(
     a coated service temperature that exceeds the bare oxidation limit. When
     present, the coated value wins — otherwise the bare value is the ceiling.
 
-    For the "aircraft" category, when the recovery cap is active the uncapped
-    Sutton-Graves worst-case is not physically meaningful — the recovery
-    temperature IS the upper bound.  Use T_wall_K as the effective worst-case.
+    Status: "pass" if the ceiling clears the upper band T_wall_max_K,
+    "marginal" if it clears only the nominal T_wall_K, otherwise "fail".
     """
     bare_ceiling   = min(material.service_temp_air_K, material.oxidation_max_temp_K)
     coated_ceiling = getattr(material, "coated_max_temp_K", 0.0) or 0.0
@@ -180,22 +186,13 @@ def _thermal_status(
     margin         = ceiling - T_wall_K
     notes: list    = []
 
-    cap_active = (
-        not uses_recovery_model
-        and T_wall_K < T_wall_SG_uncapped_K - 0.5
-    )
-    if vehicle_category == "aircraft" and cap_active:
-        effective_T_wall_max = T_wall_K   # recovery temperature IS the hard upper bound
-    else:
-        effective_T_wall_max = T_wall_max_K
-
-    if ceiling >= effective_T_wall_max:
+    if ceiling >= T_wall_max_K:
         status = "pass"
     elif ceiling >= T_wall_K:
         status = "marginal"
         notes.append(
             f"Thermal ceiling {ceiling:.0f} K clears nominal T_wall ({T_wall_K:.0f} K) "
-            f"but not worst-case ({effective_T_wall_max:.0f} K)"
+            f"but not worst-case ({T_wall_max_K:.0f} K)"
         )
     else:
         status = "fail"
@@ -234,9 +231,14 @@ def _structural_status(
     inflated structural margins for CFRP/PMC materials while preserving material-
     specific behaviour for metals, ceramics, and UHTCs.
 
-    sigma_req_material = sigma_combined + E_thermal * alpha_thermal * delta_T
-    where E_thermal/alpha_thermal = material-specific for non-composites,
-                                    reference steel for composite_polymer.
+    sigma_req_material = sigma_combined
+                         + THERMAL_RELIEF_FACTOR * E_thermal * alpha_thermal * delta_T
+    where THERMAL_RELIEF_FACTOR = 0.4 and E_thermal/alpha_thermal are
+    material-specific for non-composites, reference steel for
+    composite_polymer.
+
+    margin = strength_at_T / sigma_req_material - 1: "pass" if >= 0.20,
+    "marginal" if >= 0, otherwise "fail".
 
     For "turbine" category, strength is derated by 0.6× as a creep proxy for
     sustained high-temperature loading under centrifugal stress.
@@ -330,8 +332,7 @@ def _evaluate_material(
     design_lifetime_hours:
       Total airframe / component design lifetime (hours). Drives the
       creep evaluation stage. Default 1.0 h (single-flight) makes
-      creep a near-no-op so behaviour matches pre-Phase-3 results
-      for any caller that hasn't yet threaded a real lifetime.
+      creep a near-no-op for callers that do not pass a real lifetime.
     """
     T_ambient      = physics.thermal.T_ambient_K
     sigma_combined = physics.structural.sigma_combined_MPa
@@ -339,16 +340,12 @@ def _evaluate_material(
     if evaluation_mode == "substrate":
         T_eval     = max(T_ambient, _ABLATIVE_SUBSTRATE_T_FLOOR_K)
         T_eval_max = T_eval                      # no uncertainty band on soak temperature
-        T_eval_SG  = T_eval                      # disables cap_active branch
-        uses_recov = True                        # treat as recovery-style (capless) for thermal logic
     else:
         T_eval     = physics.thermal.T_wall_K
         T_eval_max = physics.thermal.T_wall_max_K
-        T_eval_SG  = physics.thermal.T_wall_SG_uncapped_K
-        uses_recov = physics.thermal.uses_recovery_model
 
     t_status, ceiling, t_margin, t_notes = _thermal_status(
-        material, T_eval, T_eval_max, T_eval_SG, vehicle_category, uses_recov,
+        material, T_eval, T_eval_max,
     )
 
     # TPS materials are never load-bearing structural members — bypass the
@@ -367,7 +364,7 @@ def _evaluate_material(
             material, T_eval, T_ambient, sigma_combined, vehicle_category
         )
 
-    # ----- Transient-heat stage (Phase 7) -----
+    # ----- Transient-heat stage -----
     # Runs the 1D heat solver when (a) the flight is short enough
     # that steady-state is overly conservative AND (b) the material
     # has a sourced c_p. Replaces the per-candidate thermal-status
@@ -398,10 +395,8 @@ def _evaluate_material(
                 material=material,
                 panel_thickness_m=float(panel_thickness_m),
                 flight_profile=flight_profile,
-                R_n_m=float(physics.thermal.R_n_m) if hasattr(
-                    physics.thermal, "R_n_m"
-                ) else 0.30,
-                wall_emissivity=0.85,
+                R_n_m=float(physics.nose_radius_m),
+                wall_emissivity=float(physics.wall_emissivity),
                 flight_duration_s=flight_duration,
                 fallback_mach=float(physics.peak_mach),
                 fallback_alt_km=float(physics.atmosphere.altitude_km),
@@ -431,11 +426,8 @@ def _evaluate_material(
                 # structural at this lower temperature.
                 T_eval = _backface
                 T_eval_max = T_eval
-                T_eval_SG = T_eval
-                uses_recov = True
                 t_status, ceiling, t_margin, t_notes = _thermal_status(
-                    material, T_eval, T_eval_max, T_eval_SG,
-                    vehicle_category, uses_recov,
+                    material, T_eval, T_eval_max,
                 )
             elif _backface is not None and not _physically_sensible:
                 # Solver produced an unphysical value; flag and skip.
@@ -447,7 +439,7 @@ def _evaluate_material(
             # stage break the whole match.
             transient_status_local = "unknown"
 
-    # ----- Creep / lifecycle stage (Phase 3) -----
+    # ----- Creep / lifecycle stage -----
     # TPS materials are non-load-bearing — skip the creep check
     # entirely and report not_applicable with a zero margin so
     # downstream sorting / scoring is not affected.
@@ -504,6 +496,7 @@ def _evaluate_material(
 
     all_notes = t_notes + s_notes
 
+    deprioritised = False
     # CMC supersonic deprioritization (physics-driven, not category-driven).
     # Below Mach 5, CMCs (C/SiC, SiC/SiC, Oxide/Oxide) are penalized to prevent
     # them from out-ranking titanium/steel for primary structure on supersonic
@@ -516,6 +509,7 @@ def _evaluate_material(
         and vehicle_category != "turbine"
     ):
         candidate_score -= _CMC_SUPERSONIC_PENALTY
+        deprioritised = True
         all_notes.insert(
             0,
             f"CMC deprioritized for Mach {physics.peak_mach:.1f} regime: "
@@ -547,6 +541,7 @@ def _evaluate_material(
         score=candidate_score,
         notes=all_notes,
         evaluation_mode=evaluation_mode,
+        deprioritised=deprioritised,
         creep_status=creep_status,
         creep_rupture_stress_MPa=creep_rupture,
         creep_margin_fraction=creep_margin,
@@ -618,8 +613,8 @@ def _build_diagnosis(physics: PhysicsResult, evaluated: list) -> str:
 
 # Materials excluded from evaluation by vehicle category (category = material.category field)
 _CATEGORY_EXCLUSIONS: dict = {
-    # TPS removed: TPS unlock is now physics-driven (T_wall ≥ 1200 K) — see
-    # ablative_unlock_active in match_materials().
+    # TPS is not listed here: it is admitted by ablative_unlock_active in
+    # match_materials() (T_wall >= 1200 K or reentry / hypersonic aircraft).
     # composite_ceramic removed: CMCs are kept visible but penalised below
     # Mach 5 (see _evaluate_material's CMC supersonic penalty).
     # Refractories and UHTCs remain excluded from aircraft — they would never
@@ -672,30 +667,66 @@ def match_materials(
     flight_profile: tuple = (),
     _skip_transient: bool = False,
 ) -> MatchResult:
-    """
-    Filter and rank all materials against the given PhysicsResult.
+    """Screen every material in MATERIALS_DB against one flight envelope.
 
-    vehicle_category is now mostly a preference dial (density ceiling,
-    specific-strength weighting, irrelevant-class exclusions).  The major
-    decisions — TPS unlock, CMC penalty, density-ceiling lift, substructure
-    second pass — are driven by physics (T_wall, peak_mach), not category:
+    Parameters
+    ----------
+    physics : PhysicsResult
+        Output of ``physics_engine.run_analysis`` (wall temperature and
+        band, required stress, flight duration, Mach).
+    vehicle_category : str, default "general"
+        Category key (e.g. "aircraft", "reentry", "turbine"). Sets the
+        density ceiling, excluded material classes and, for aircraft /
+        hypersonic categories, the specific-strength weighting in the score.
+    design_lifetime_hours : float, default 1.0
+        Design life t [h] for the Larson-Miller creep check. At about 1 h
+        the check is close to a no-op; realistic values are e.g. 3,000 h
+        (SR-71) or 25,000 h (Concorde).
+    panel_thickness_m : float, default 0.002
+        Panel thickness [m] for the 1D transient check.
+    flight_profile : tuple of (t_s, mach, alt_km), default ()
+        Optional time history for the transient check. Without it a
+        constant peak condition is held for ``physics.flight_duration_s``.
+    _skip_transient : bool, default False
+        Internal: skip the transient check (used by component_zones,
+        which re-runs the match per zone).
 
-      • TPS unlock        : T_wall ≥ TPS_UNLOCK_TEMP_K  OR  category in {reentry,
-                            hypersonic_aircraft}
-      • CMC penalty       : peak_mach < 5     AND  category != turbine
-      • Density lift      : ablative-unlock active → ceiling raised to 8500 kg/m³
-      • Substrate pass    : ablative-unlock active → metals re-evaluated at
-                            T_soak = max(T_ambient, 400 K)
+    Returns
+    -------
+    MatchResult
+        Partitioned lists ``viable``, ``marginal``, ``not_viable``,
+        ``regime_rejected`` and ``tps_coatings``, plus warnings and a
+        diagnosis string when nothing is viable.
 
-    ``design_lifetime_hours`` (keyword-only; default 1.0) drives the
-    Phase 3 creep evaluation stage. At single-flight lifetimes (~1 h)
-    the creep stage is a near-no-op so existing callers without a
-    real lifetime see behaviour identical to pre-Phase-3. Wire a
-    realistic value (Concorde 25,000; SR-71 3,000; CFM56 25,000)
-    through ``core/api.run_session`` to opt into lifecycle screening.
+    Notes
+    -----
+    Per material, all at the evaluation temperature T (the wall
+    temperature, or the soak / back-face temperature where those apply):
 
-    Returns a MatchResult with four partitioned lists (viable, marginal,
-    not_viable, regime_rejected), each sorted by composite score descending.
+    * thermal: ceiling = max(min(service, oxidation limit), coated limit);
+      pass if ceiling >= upper band, marginal if >= nominal, else fail.
+    * structural: margin = strength(T) / sigma_req - 1, with sigma_req
+      recomputed using the material's own E and alpha; pass if >= 20 %.
+    * creep: Larson-Miller rupture stress at (T, design life) against
+      sigma_req (see ``creep.evaluate_creep``).
+    * transient: below 300 s of flight, T is the peak back-face
+      temperature of the panel (see ``transient_heat.integrate_panel``).
+
+    Physics, not category, drives the big switches:
+
+    * TPS materials are admitted (as coatings) when
+      T_wall >= TPS_UNLOCK_TEMP_K (1200 K) or the category is reentry /
+      hypersonic_aircraft, unless the category excludes TPS (turbine).
+      Metals are then also re-checked as the substructure under the
+      coating at T_soak = max(T_ambient, 400 K), and the category's
+      density ceiling is raised to at least 8500 kg/m^3.
+    * CMCs are ranked last below Mach 5 (except for turbines).
+
+    Ordering: viable and marginal put deprioritised candidates last, then
+    lightest first for aircraft / hypersonic categories and smallest
+    adequate score first otherwise; not_viable is nearest miss first;
+    tps_coatings is viable, marginal, not_viable, then largest thermal
+    margin first.
     """
     # Defensive clamp: zero / negative lifetime is physically meaningless
     # but we'd rather return a sensible "single-flight" result than
@@ -706,13 +737,19 @@ def match_materials(
         design_lifetime_hours = 1.0
 
     regime = physics.flight_regime
+    excluded_mat_categories = _get_category_exclusions(vehicle_category, physics)
 
-    # Master physics-driven flag: is the vehicle hot enough to require an
-    # external ablative coating?  Reentry and hypersonic_aircraft (legacy)
-    # categories also force this on for backward compatibility.
+    # Is the vehicle hot enough to need an external ablative / TPS layer?
+    # Reentry and hypersonic_aircraft always are. A category that excludes
+    # TPS outright (turbine) never is: a turbine blade has no heat shield,
+    # so neither the TPS-coating list nor the "metal under the ablator"
+    # second pass applies to it, however hot the hot section runs.
     ablative_unlock_active = (
-        physics.thermal.T_wall_K >= TPS_UNLOCK_TEMP_K
-        or vehicle_category in ("reentry", "hypersonic_aircraft")
+        (
+            physics.thermal.T_wall_K >= TPS_UNLOCK_TEMP_K
+            or vehicle_category in ("reentry", "hypersonic_aircraft")
+        )
+        and "tps" not in excluded_mat_categories
     )
 
     # Stage 1a — regime filter
@@ -721,7 +758,6 @@ def match_materials(
     regime_rejected = [m for m in MATERIALS_DB if m.name not in regime_candidate_names]
 
     # Stage 1b — category applicability filter
-    excluded_mat_categories = _get_category_exclusions(vehicle_category, physics)
     category_excluded = [m for m in regime_candidates if m.category in excluded_mat_categories]
     regime_candidates  = [m for m in regime_candidates if m.category not in excluded_mat_categories]
     regime_rejected    = regime_rejected + category_excluded
@@ -819,29 +855,24 @@ def match_materials(
         ),
     )
 
-    # Partition by overall_status
-    # mass-dominated categories (aircraft, hypersonic_aircraft, hypersonic_missile):
-    #   viable/marginal sorted by density ascending (lightest adequate material first)
-    # all others: viable/marginal ascending by score (minimum adequate first)
-    # not_viable: descending by score (nearest miss first)
+    # Partition by overall_status. Within viable and marginal, deprioritised
+    # candidates always come last; the rest are ordered by:
+    #   mass-dominated categories (aircraft, hypersonic_aircraft, hypersonic_missile):
+    #     density ascending (lightest adequate material first)
+    #   all others: score ascending (least over-designed adequate material first)
+    # not_viable: score descending (nearest miss first)
     if vehicle_category in ("aircraft", "hypersonic_aircraft", "hypersonic_missile"):
-        viable = sorted(
-            [c for c in evaluated if c.overall_status == "viable"],
-            key=lambda c: c.material.density_kgm3,
-        )
-        marginal = sorted(
-            [c for c in evaluated if c.overall_status == "marginal"],
-            key=lambda c: c.material.density_kgm3,
-        )
+        def rank_key(c):
+            return (c.deprioritised, c.material.density_kgm3)
     else:
-        viable = sorted(
-            [c for c in evaluated if c.overall_status == "viable"],
-            key=lambda c: c.score,
-        )
-        marginal = sorted(
-            [c for c in evaluated if c.overall_status == "marginal"],
-            key=lambda c: c.score,
-        )
+        def rank_key(c):
+            return (c.deprioritised, c.score)
+    viable = sorted(
+        [c for c in evaluated if c.overall_status == "viable"], key=rank_key,
+    )
+    marginal = sorted(
+        [c for c in evaluated if c.overall_status == "marginal"], key=rank_key,
+    )
     not_viable = sorted(
         [c for c in evaluated if c.overall_status == "not_viable"] + density_not_viable,
         key=lambda c: c.score, reverse=True,

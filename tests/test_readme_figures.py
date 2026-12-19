@@ -1,0 +1,118 @@
+"""Pin the numbers the README figure and worked example are built from.
+
+``scripts/make_readme_figures.py`` turns the validation run into the
+README's validation plot and prints the SR-71 worked example. These
+tests check that the plotted data says the same thing as VALIDATION.md,
+so the figure cannot drift from the table it summarises.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_SCRIPTS_DIR = _PROJECT_ROOT / "scripts"
+for _p in (_PROJECT_ROOT, _SCRIPTS_DIR):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+from make_readme_figures import (  # noqa: E402
+    plot_validation,
+    sr71_worked_example,
+    status_label,
+    validation_points,
+)
+from run_validation import VALIDATION_CASES  # noqa: E402
+
+
+class TestValidationPoints(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.points = validation_points()
+        cls.by_vehicle = {p.vehicle: p for p in cls.points}
+
+    def test_one_point_per_validation_case_in_order(self):
+        self.assertEqual(
+            [p.vehicle for p in self.points],
+            [c.vehicle for c in VALIDATION_CASES],
+        )
+
+    def test_sr71_point_is_a_direct_viable_titanium_match(self):
+        p = self.by_vehicle["SR-71 Blackbird"]
+        self.assertEqual(p.material, "Ti-5Al-2.5Sn")
+        self.assertEqual(p.status, "viable")
+        self.assertFalse(p.as_substructure)
+        self.assertAlmostEqual(p.T_wall_K, 607.0, delta=1.0)
+        self.assertGreater(p.ceiling_K, p.T_wall_max_K)
+
+    def test_x15_point_is_flagged_as_substructure(self):
+        # Inconel X-750 only passes under an assumed ablator at 400 K;
+        # its own ceiling is below the computed wall temperature, and the
+        # figure must show that rather than hide it.
+        p = self.by_vehicle["X-15"]
+        self.assertEqual(p.material, "Inconel X-750")
+        self.assertTrue(p.as_substructure)
+        self.assertLess(p.ceiling_K, p.T_wall_K)
+
+    def test_concorde_point_is_marginal(self):
+        p = self.by_vehicle["Concorde"]
+        self.assertEqual(p.status, "marginal")
+        self.assertGreater(p.ceiling_K, p.T_wall_K)
+        self.assertLess(p.ceiling_K, p.T_wall_max_K)
+
+    def test_cfm56_point_is_the_nearest_miss(self):
+        p = self.by_vehicle["CFM56-class HPT blade"]
+        self.assertEqual(p.status, "miss")
+        self.assertEqual(p.material, "CMSX-4")
+        self.assertLess(p.ceiling_K, p.T_wall_K)
+
+    def test_shuttle_label_says_its_limit_is_inside_the_band(self):
+        # RCC counts as a strong match (positive margin at the nominal
+        # wall temperature) but its limit is below the worst case; the
+        # figure's label must not present it as a clean pass.
+        _, text, _ = status_label(self.by_vehicle["Space Shuttle Orbiter"])
+        self.assertIn("inside band", text)
+
+    def test_sr71_label_is_a_clean_match(self):
+        _, text, _ = status_label(self.by_vehicle["SR-71 Blackbird"])
+        self.assertNotIn("inside band", text)
+
+
+class TestValidationPlot(unittest.TestCase):
+
+    def test_plot_writes_a_png(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "validation.png"
+            plot_validation(validation_points(), out)
+            self.assertTrue(out.exists())
+            self.assertEqual(out.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+
+
+class TestSr71WorkedExample(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.text = sr71_worked_example()
+
+    def test_lists_the_three_example_materials_with_their_verdicts(self):
+        for line in (
+            "Ti-5Al-2.5Sn",
+            "Ti-6Al-4V",
+            "2024-T3",
+        ):
+            self.assertIn(line, self.text)
+        self.assertRegex(self.text, r"Ti-5Al-2\.5Sn\s.*viable")
+        self.assertRegex(self.text, r"Ti-6Al-4V\s.*marginal")
+        self.assertRegex(self.text, r"2024-T3\s.*not_viable")
+
+    def test_reports_the_envelope_numbers(self):
+        for label in ("T_amb", "V", "T_wall", "sigma_req"):
+            self.assertIn(label, self.text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,16 +1,15 @@
 """
-Test suite for matching_engine.py — Step 3 of MATVEC.
+Test suite for core/matching_engine.py.
 stdlib unittest only. Run: python -m unittest test_matching_engine.py -v
 """
 
 import unittest
 
-from core.materials_db import MATERIALS_DB, get_materials_by_regime, get_strength_at_temperature
+from core.materials_db import MATERIALS_DB, get_strength_at_temperature
 from core.physics_engine import run_analysis
 from core.matching_engine import (
     match_materials,
     MARGINAL_STRUCTURAL_FRACTION,
-    MaterialCandidate,
     MatchResult,
 )
 
@@ -65,7 +64,6 @@ class TestRegimeFilter(unittest.TestCase):
         # Hypersonic run: polymer composites don't list "hypersonic"
         r = match_materials(_run(9.6, 33.5, 1400.0, 0.05, g_load=5.0))
         rejected_names = {m.name for m in r.regime_rejected}
-        evaluated_names = {c.material.name for c in _all_evaluated(r)}
         coating_names = {c.material.name for c in r.tps_coatings}
         for m in MATERIALS_DB:
             if "hypersonic" not in m.applicable_regimes:
@@ -82,7 +80,7 @@ class TestRegimeFilter(unittest.TestCase):
 
     def test_evaluated_materials_all_have_regime(self):
         r = match_materials(_run(9.6, 33.5, 1400.0, 0.05, g_load=5.0))
-        # Primary structural lists never contain TPS after Bug 2 fix; this loop
+        # Primary structural lists never contain TPS (they go to tps_coatings); this loop
         # only sees metals/composites whose regime list must include "hypersonic".
         for candidate in _all_evaluated(r):
             self.assertIn("hypersonic", candidate.material.applicable_regimes,
@@ -280,14 +278,16 @@ class TestMarginalZone(unittest.TestCase):
 # ---------------------------------------------------------------------------
 class TestRanking(unittest.TestCase):
     """
-    viable/marginal: sorted ascending (smallest positive min-margin = minimum adequate first).
+    viable/marginal: deprioritised candidates last; otherwise sorted ascending
+    (smallest positive min-margin = minimum adequate first).
     not_viable: sorted descending (least-negative min-margin = nearest miss first).
     """
 
     def _assert_sorted_asc(self, candidates, label):
         for i in range(len(candidates) - 1):
             self.assertLessEqual(
-                candidates[i].score, candidates[i + 1].score,
+                (candidates[i].deprioritised, candidates[i].score),
+                (candidates[i + 1].deprioritised, candidates[i + 1].score),
                 msg=f"{label}: score not ascending at index {i} "
                     f"({candidates[i].material.name}={candidates[i].score:.4f} > "
                     f"{candidates[i+1].material.name}={candidates[i+1].score:.4f})"
@@ -548,7 +548,7 @@ class TestReferenceVehicles(unittest.TestCase):
 
     def test_x15_aircraft_tps_structural_bypassed(self):
         """TPS materials must bypass the structural check regardless of category.
-        After Bug 2 fix, TPS lives in r.tps_coatings, not the primary lists."""
+        TPS lives in r.tps_coatings, not the primary lists."""
         r = match_materials(
             _run(6.7, 30.0, 15195.0, 0.30, g_load=5.0),
             vehicle_category="aircraft",
@@ -618,6 +618,27 @@ class TestReferenceVehicles(unittest.TestCase):
                 f"{c.material.name} should have CMC deprioritization note",
             )
 
+    def test_penalised_cmcs_listed_after_other_marginal_materials(self):
+        """SR-71 point: Ti-6Al-4V is marginal (thermal); the CMCs are
+        marginal only because of the below-Mach-5 penalty. The penalty's
+        purpose is to rank CMCs below metals, so every penalised CMC must
+        come after Ti-6Al-4V in the marginal list, for both the
+        density-ordered (aircraft) and score-ordered (general) lists."""
+        for category in ("aircraft", "general"):
+            with self.subTest(category=category):
+                r = match_materials(
+                    _run(3.2, 25.0, 30600.0, 0.15, g_load=2.5),
+                    vehicle_category=category,
+                )
+                names = [c.material.name for c in r.marginal]
+                cmc_positions = [
+                    i for i, c in enumerate(r.marginal)
+                    if c.material.category == "composite_ceramic"
+                ]
+                self.assertIn("Ti-6Al-4V", names)
+                self.assertTrue(cmc_positions)
+                self.assertLess(names.index("Ti-6Al-4V"), min(cmc_positions), names)
+
     def test_cmc_not_penalized_above_mach5(self):
         """X-15 (Mach 6.7): CMCs should NOT be penalized."""
         r = match_materials(
@@ -681,7 +702,7 @@ class TestReferenceVehicles(unittest.TestCase):
             "SR-71 should have no substrate-mode candidates",
         )
 
-    # ── Bug 2: TPS coating partition ───────────────────────────────────────
+    # ── TPS coating partition ───────────────────────────────────────
 
     def test_tps_not_in_viable_list(self):
         """No vehicle / regime should ever place TPS in r.viable / .marginal / .not_viable."""
@@ -697,7 +718,7 @@ class TestReferenceVehicles(unittest.TestCase):
                 self.assertNotEqual(
                     c.material.category, "tps",
                     f"[{cat} M={mach}] TPS material {c.material.name} leaked into "
-                    f"primary structural ranking — Bug 2 partition failed",
+                    f"primary structural ranking — TPS partition failed",
                 )
 
     def test_tps_coatings_populated_when_hot(self):
@@ -736,9 +757,9 @@ class TestReferenceVehicles(unittest.TestCase):
         self.assertEqual(len(r.tps_coatings), 0)
 
     def test_mach4_missile_thermal_relief_effective(self):
-        """Bug 1 sanity: Mach-4 missile thermal stress must be realistic after the
-        thermal relief factor fix. Pre-fix: sigma_thermal_ref = 1414 MPa (crushed
-        everything). Post-fix: relieved by 0.4 factor → ~566 MPa reference.
+        """Mach-4 missile thermal stress must be realistic with the thermal
+        relief factor. Without it sigma_thermal_ref = 1414 MPa (crushed
+        everything); relieved by the 0.4 factor → ~566 MPa reference.
 
         Ti-6Al-2Sn-4Zr-2Mo should have a per-material sigma_req < 300 MPa (not the
         old 600+ MPa that made every metal impossible). The scenario itself is still
@@ -913,7 +934,7 @@ class TestVehicleCategory(unittest.TestCase):
 
     def test_reentry_includes_tps(self):
         """Capsule at M=20, 70km classifies as HYPERSONIC; Reentry category must surface TPS
-        in the dedicated tps_coatings list (after Bug 2 partition, not in primary lists)."""
+        in the dedicated tps_coatings list, not in the primary lists."""
         r = match_materials(_run(20.0, 70.0, 500.0, 1.50, g_load=8.0), vehicle_category="reentry")
         coating_names = {c.material.name for c in r.tps_coatings}
         self.assertIn("PICA", coating_names, "Reentry category must include PICA in tps_coatings")
@@ -931,7 +952,7 @@ class TestVehicleCategory(unittest.TestCase):
 
     def test_reentry_tps_bypass_structural(self):
         """TPS materials in reentry category should not fail due to low tensile strength.
-        After Bug 2 fix, TPS lives in r.tps_coatings, not the primary lists."""
+        TPS lives in r.tps_coatings, not the primary lists."""
         r = match_materials(_run(20.0, 70.0, 500.0, 1.50, g_load=8.0), vehicle_category="reentry")
         pica_candidates = [c for c in r.tps_coatings if c.material.name == "PICA"]
         self.assertEqual(len(pica_candidates), 1,
@@ -983,8 +1004,7 @@ class TestVehicleCategory(unittest.TestCase):
 
     def test_hypersonic_missile_viable_sorted_by_density_ascending(self):
         """Hypersonic missile is mass-dominated like aircraft — viable list must be density ascending.
-        Item 4 of the six-improvement plan: extend density-ascending sort to hypersonic_missile so
-        small-margin dense superalloys do not falsely top the list when a lighter superalloy of the
+        The density-ascending sort also applies to hypersonic_missile so small-margin dense superalloys do not falsely top the list when a lighter superalloy of the
         same family is also viable."""
         r = match_materials(_run(4.0, 20.0, 900.0, 0.08, g_load=10.0), vehicle_category="hypersonic_missile")
         if len(r.viable) >= 2:
@@ -998,15 +1018,16 @@ class TestVehicleCategory(unittest.TestCase):
                     f"{r.viable[i+1].material.density_kgm3} kg/m³)"
                 )
         if len(r.marginal) >= 2:
+            # Deprioritised candidates (penalised CMCs) come last, then density.
             for i in range(len(r.marginal) - 1):
                 self.assertLessEqual(
-                    r.marginal[i].material.density_kgm3,
-                    r.marginal[i + 1].material.density_kgm3,
-                    f"Missile marginal[{i}] is denser than marginal[{i+1}]",
+                    (r.marginal[i].deprioritised, r.marginal[i].material.density_kgm3),
+                    (r.marginal[i + 1].deprioritised, r.marginal[i + 1].material.density_kgm3),
+                    f"Missile marginal[{i}] is out of order relative to marginal[{i+1}]",
                 )
 
     def test_hypersonic_missile_first_viable_not_inconel718(self):
-        """Item 4 SR-71-style sanity check for the missile: first viable should be the lightest
+        """Sanity check for the missile: first viable should be the lightest
         nickel superalloy, not the densest. With score-ascending sort, Inconel 718 (8190 kg/m³)
         could top; with density-ascending sort, IN-100 (7750 kg/m³) tops instead."""
         r = match_materials(_run(4.0, 20.0, 900.0, 0.08, g_load=10.0), vehicle_category="hypersonic_missile")
@@ -1087,10 +1108,10 @@ class TestTurbinePreset(unittest.TestCase):
     HOT_SECTION_K = 1400.0
 
     def _make_physics(self, override=True):
-        from app import _apply_turbine_override
+        from core.api import apply_turbine_override
         physics = _run(0.5, 0.0, 50.0, 0.05, g_load=1.0)
         if override:
-            physics = _apply_turbine_override(physics, self.HOT_SECTION_K)
+            physics = apply_turbine_override(physics, self.HOT_SECTION_K)
         return physics
 
     def test_override_sets_T_wall_exactly(self):
@@ -1161,6 +1182,31 @@ class TestTurbinePreset(unittest.TestCase):
             delta=1.0,
         )
 
+    # A turbine blade has no ablative heat shield, so the "metal under an
+    # ablator" second pass and the TPS-coating list must stay off even
+    # though the hot-section temperature is above TPS_UNLOCK_TEMP_K.
+
+    def test_turbine_has_no_substrate_candidates(self):
+        r = match_materials(self._make_physics(override=True), vehicle_category="turbine")
+        substrate = [
+            c.material.name for c in r.viable + r.marginal + r.not_viable
+            if c.evaluation_mode == "substrate"
+        ]
+        self.assertEqual(substrate, [])
+
+    def test_turbine_has_no_tps_coatings(self):
+        r = match_materials(self._make_physics(override=True), vehicle_category="turbine")
+        self.assertEqual([c.material.name for c in r.tps_coatings], [])
+
+    def test_turbine_cmsx4_fails_thermal_at_1400K(self):
+        # CMSX-4's database ceiling is 1255 K, below the 1400 K metal
+        # temperature, so evaluated directly it must fail the thermal check.
+        r = match_materials(self._make_physics(override=True), vehicle_category="turbine")
+        cmsx4 = [c for c in r.not_viable if c.material.name == "CMSX-4"]
+        self.assertEqual(len(cmsx4), 1)
+        self.assertEqual(cmsx4[0].thermal_status, "fail")
+        self.assertNotIn("CMSX-4", [c.material.name for c in r.viable + r.marginal])
+
 
 # ---------------------------------------------------------------------------
 # TestGeneralStructurePreset — Fix 10 preset sanity check
@@ -1202,13 +1248,13 @@ class TestGeneralStructurePreset(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestCreepStage — Phase 3 lifecycle integration
+# TestCreepStage — creep check inside match_materials
 # ---------------------------------------------------------------------------
 class TestCreepStage(unittest.TestCase):
     """The creep stage runs after thermal+structural and gates the
     overall_status. At ``design_lifetime_hours=1.0`` (default,
-    single-flight) the creep stage is a near-no-op so the viable
-    list matches pre-Phase-3 behaviour. At long lifetimes the stage
+    single-flight) the creep stage is a near-no-op, so the viable
+    list is the thermal+structural list. At long lifetimes the stage
     correctly downgrades materials whose rupture stress falls below
     sigma_required."""
 
@@ -1272,25 +1318,24 @@ class TestCreepStage(unittest.TestCase):
             "Concorde's 100 C wall temperature.",
         )
 
-    def test_turbine_long_lifetime_keeps_cmsx4(self):
-        """CFM56-class turbine at 25,000 h * 1400 K must keep
-        CMSX-4 viable — it is the canonical commercial single-crystal
-        nickel for this exact duty cycle."""
+    def test_turbine_long_lifetime_evaluates_cmsx4_creep(self):
+        """At 25,000 h * 1400 K the creep stage must return a real
+        Larson-Miller verdict for CMSX-4, not skip it.
+
+        Whether CMSX-4 is *viable* there is a separate question, pinned
+        in TestTurbinePreset: it is not, because its 1255 K database
+        ceiling is below 1400 K. MATVEC does not model film cooling or
+        thermal-barrier coatings, which is how real blades survive."""
         physics = self._turbine_physics()
         result = match_materials(
             physics, vehicle_category="turbine",
             design_lifetime_hours=25000.0,
         )
-        viable_or_marginal = (
-            [c.material.name for c in result.viable]
-            + [c.material.name for c in result.marginal]
-        )
-        self.assertIn(
-            "CMSX-4", viable_or_marginal,
-            f"CMSX-4 should survive 25,000 h at 1400 K (it's "
-            f"specifically designed for this). Viable+marginal: "
-            f"{viable_or_marginal[:10]}",
-        )
+        everything = result.viable + result.marginal + result.not_viable
+        cmsx4 = [c for c in everything if c.material.name == "CMSX-4"]
+        self.assertEqual(len(cmsx4), 1)
+        self.assertIn(cmsx4[0].creep_status, {"pass", "marginal", "fail"})
+        self.assertIsNotNone(cmsx4[0].creep_rupture_stress_MPa)
 
     def test_creep_status_populated_on_every_candidate(self):
         physics = run_analysis(0.3, 5.0, 500.0, 0.5, peak_g_load=2.0)
@@ -1314,13 +1359,7 @@ class TestCreepStage(unittest.TestCase):
             physics, vehicle_category="general",
             design_lifetime_hours=10.0,
         )
-        # Look for any candidate with creep_status="unknown" in the
-        # viable list — at this low envelope plenty of refractory /
-        # cobalt / niche-aluminum entries should still survive.
-        unknown_in_viable = [
-            c for c in result.viable if c.creep_status == "unknown"
-        ]
-        # Not strict — depends on the database. The invariant is that
+        # The invariant is that
         # NO unknown-creep candidate ends up in not_viable purely
         # because of the unknown flag (would need a separate flag to
         # distinguish, which the API explicitly doesn't do — unknown
@@ -1470,3 +1509,48 @@ class TestCreepStage(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ---------------------------------------------------------------------------
+# Transient check uses the envelope's nose radius and emissivity
+# ---------------------------------------------------------------------------
+def _transient_backface(material, mach, alt_km, R_n, epsilon, duration_s, thickness_m):
+    """Peak back-face temperature match_materials records for one material."""
+    physics = run_analysis(mach, alt_km, 50.0, R_n, peak_g_load=5.0,
+                           flight_duration_s=duration_s, wall_emissivity=epsilon)
+    r = match_materials(physics, vehicle_category="general",
+                        panel_thickness_m=thickness_m)
+    c = next(c for c in r.viable + r.marginal + r.not_viable
+             if c.material.name == material and c.evaluation_mode == "direct")
+    assert c.transient_status == "applied", c.transient_status
+    return c.transient_peak_backface_K
+
+
+class TestTransientUsesEnvelopeInputs(unittest.TestCase):
+    """Flights shorter than 300 s are checked with the 1D transient
+    solver. Its heat flux depends on the nose radius (Sutton-Graves
+    q ~ 1/sqrt(R_n)) and its surface cooling on the emissivity, so both
+    must come from the envelope. They used to be fixed at 0.30 m and
+    0.85 whatever the user entered."""
+
+    def test_uses_the_envelope_nose_radius_and_emissivity(self):
+        from core.materials_db import MATERIALS_DB
+        from core.transient_heat import integrate_panel
+        al = next(m for m in MATERIALS_DB if m.name == "7075-T6")
+        expected = integrate_panel(
+            al, 0.003, R_n_m=0.05, wall_emissivity=0.60,
+            flight_duration_s=25.0, fallback_mach=2.0, fallback_alt_km=9.0,
+        ).peak_backface_K
+        got = _transient_backface("7075-T6", 2.0, 9.0, 0.05, 0.60, 25.0, 0.003)
+        self.assertAlmostEqual(got, expected, places=6)
+
+    def test_smaller_nose_radius_heats_the_panel_more(self):
+        sharp = _transient_backface("7075-T6", 2.0, 9.0, 0.02, 0.85, 25.0, 0.003)
+        blunt = _transient_backface("7075-T6", 2.0, 9.0, 0.30, 0.85, 25.0, 0.003)
+        self.assertGreater(sharp, blunt + 20.0)
+
+    def test_lower_emissivity_heats_the_panel_more(self):
+        # Niobium C-103: a refractory alloy that is screened at Mach 6.
+        low = _transient_backface("Niobium C-103", 6.0, 30.0, 0.10, 0.30, 120.0, 0.002)
+        high = _transient_backface("Niobium C-103", 6.0, 30.0, 0.10, 0.85, 120.0, 0.002)
+        self.assertGreater(low, high + 50.0)

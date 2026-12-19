@@ -102,8 +102,7 @@ class MaterialEntry:
                                       # never surface a price in user-facing output.
 
     # -------------------------------------------------------------------
-    # Creep / Larson-Miller fields (lifecycle modelling — phase 1 of the
-    # creep rollout). These are populated at module load by
+    # Creep / Larson-Miller fields. These are populated at module load by
     # ``_apply_creep_data()`` for the priority materials, OR set in bulk
     # by category-level rules in ``_apply_category_creep_rules()`` for
     # categories that don't classically creep (TPS, ceramics, CFRP).
@@ -137,8 +136,8 @@ class MaterialEntry:
     flag, never auto-rejects)."""
 
     # -------------------------------------------------------------------
-    # Specific heat capacity (Phase 7 of the lifecycle / transient-heat
-    # rollout). Populated at module load by ``_apply_cp_data()`` for the
+    # Specific heat capacity, used by the transient heat solver. Populated
+    # at module load by ``_apply_cp_data()`` for the
     # priority materials, in bulk by category-level rules for materials
     # whose c_p value at typical service temperatures is well-established
     # in handbook tables, and otherwise left at the default unknown.
@@ -195,8 +194,7 @@ class MaterialEntry:
                 f"'{self.creep_data_status}' must be one of "
                 f"'sourced', 'estimated', 'not_applicable', 'unknown'"
             )
-        # Specific-heat-status enum check (Phase 7 mirror of the creep
-        # status field).
+        # Specific-heat-status enum check (same values as the creep status).
         if self.cp_data_status not in (
             "sourced", "estimated", "not_applicable", "unknown",
         ):
@@ -3465,7 +3463,7 @@ def _apply_creep_data() -> None:
     # "unknown").
     NOT_APPLICABLE_CATEGORIES = frozenset({
         "tps",                # Mass-loss ablators / single-event use
-        "composite_polymer",  # Viscoelastic creep — separate model, Phase 7+
+        "composite_polymer",  # Viscoelastic creep needs a different model; not modelled
         "composite_ceramic",  # CMC creep mechanism is different from metals
         "uhtc",               # Operative below ~0.5 * T_melt
         "carbon",             # Sublimation-limited, not classical creep
@@ -3499,7 +3497,7 @@ _apply_creep_data()
 
 
 # ===========================================================================
-# Specific heat capacity (Phase 7 — transient heat solver)
+# Specific heat capacity (used by the transient heat solver)
 # ===========================================================================
 #
 # Single c_p value per material at room temperature (293 K). The 1D
@@ -3730,14 +3728,6 @@ def _apply_cp_data() -> None:
 
 
 _apply_cp_data()
-
-
-def get_availability_score(material_name: str) -> float:
-    """Return the availability score for a material by name.
-
-    Returns the override value if one exists, otherwise 1.0 (commercially available).
-    """
-    return _AVAILABILITY_OVERRIDES.get(material_name, 1.0)
 
 
 # ===========================================================================

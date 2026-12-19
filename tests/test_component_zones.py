@@ -1,8 +1,7 @@
 """
 Test suite for core/component_zones.py.
 
-Covers Item 6 of the six-improvement plan: per-zone material recommendations
-that decompose a vehicle into 3-5 named zones with locally-scaled thermal
+Covers per-zone material recommendations, which decompose a vehicle into 3-5 named zones with locally-scaled thermal
 and structural demands, then run match_materials against each zone.
 
 stdlib unittest only. Run: python -m unittest test_component_zones.py -v

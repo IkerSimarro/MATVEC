@@ -26,6 +26,8 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from core.api import run_session                  # noqa: E402
+from core.matching_engine import MaterialCandidate  # noqa: E402
+from core.physics_engine import ThermalResults    # noqa: E402
 from core.session import SessionSchema            # noqa: E402
 
 VALIDATION_MD = _PROJECT_ROOT / "VALIDATION.md"
@@ -80,7 +82,7 @@ VALIDATION_CASES: list[ValidationCase] = [
             "Ti-6Al-4V", "Ti-6Al-4V ELI", "Ti-5Al-2.5Sn",
             "Ti-6Al-2Sn-4Zr-2Mo", "Ti-6Al-6V-2Sn",
         ],
-        expected_family_label="Titanium (Ti-6Al-4V family)",
+        expected_family_label="Titanium alloys",
         source="Goodall, *SR-71 Blackbird* (1995); SR-71A Flight Manual",
     ),
     ValidationCase(
@@ -210,6 +212,21 @@ class CaseResult:
     matched_rank: int | None          # 1-indexed rank within its bucket
     matched_status: str | None        # "viable" / "marginal" / "tps" / None
     top_5_viable: list[str]
+    # "direct" when the match passed at the envelope's own T_wall;
+    # "substrate" when it only passed as the metal substructure under an
+    # ablative layer, at the engine's assumed soak temperature.
+    matched_mode: str | None = None
+    top_5_viable_substrate: list[bool] = field(default_factory=list)
+    # When nothing matched: the expected material that came closest
+    # (first found in the not-viable list, which is ordered nearest miss
+    # first) and the checks it failed, so the report explains the miss.
+    nearest_miss: str | None = None
+    nearest_miss_failed_checks: tuple[str, ...] = ()
+    # The candidate behind matched_material (or nearest_miss), and the
+    # envelope's thermal results, so the README figure plots exactly
+    # what this table reports.
+    candidate: MaterialCandidate | None = None
+    thermal: ThermalResults | None = None
 
 
 def evaluate_case(case: ValidationCase) -> CaseResult:
@@ -243,6 +260,8 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
     matched_material: str | None = None
     matched_rank: int | None = None
     matched_status: str | None = None
+    matched_mode: str | None = None
+    matched_candidate = None
 
     # Preference order: viable → tps (with T_marg > 0) → marginal.
     # First pass: viable.
@@ -251,6 +270,8 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
             matched_material = candidate
             matched_rank = viable_names.index(candidate) + 1
             matched_status = "viable"
+            matched_candidate = viable_list[matched_rank - 1][1]
+            matched_mode = matched_candidate.evaluation_mode
             break
     # Second pass: TPS bucket, but only accept positive-thermal-margin
     # entries (negative margin = "this TPS material can't survive here
@@ -262,6 +283,8 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
                     matched_material = candidate
                     matched_rank = idx + 1
                     matched_status = "tps"
+                    matched_candidate = c
+                    matched_mode = c.evaluation_mode
                     break
             if matched_material is not None:
                 break
@@ -272,6 +295,18 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
                 matched_material = candidate
                 matched_rank = marginal_names.index(candidate) + 1
                 matched_status = "marginal"
+                matched_candidate = marginal_list[matched_rank - 1][1]
+                matched_mode = matched_candidate.evaluation_mode
+                break
+
+    nearest_miss: str | None = None
+    nearest_miss_failed_checks: tuple[str, ...] = ()
+    if matched_material is None:
+        for c in match.not_viable:
+            if c.material.name in case.expected_materials:
+                nearest_miss = c.material.name
+                nearest_miss_failed_checks = _failed_checks(c)
+                matched_candidate = c
                 break
 
     return CaseResult(
@@ -283,7 +318,25 @@ def evaluate_case(case: ValidationCase) -> CaseResult:
         matched_rank=matched_rank,
         matched_status=matched_status,
         top_5_viable=viable_names[:5],
+        matched_mode=matched_mode,
+        top_5_viable_substrate=[
+            c.evaluation_mode == "substrate" for _, c in viable_list[:5]
+        ],
+        nearest_miss=nearest_miss,
+        nearest_miss_failed_checks=nearest_miss_failed_checks,
+        candidate=matched_candidate,
+        thermal=result.physics.thermal,
     )
+
+
+def _failed_checks(candidate) -> tuple[str, ...]:
+    """Names of the screening checks a candidate failed, in pipeline order."""
+    statuses = (
+        ("thermal", candidate.thermal_status),
+        ("structural", candidate.structural_status),
+        ("creep", candidate.creep_status),
+    )
+    return tuple(name for name, status in statuses if status == "fail")
 
 
 def render_table(results: list[CaseResult]) -> str:
@@ -303,6 +356,8 @@ def render_table(results: list[CaseResult]) -> str:
             if r.matched_status == "viable":
                 rank_label = f"#{r.matched_rank} of {r.viable_count}"
                 status_label = "✓"
+                if r.matched_mode == "substrate":
+                    rank_label += " (as substructure under ablator)"
             elif r.matched_status == "tps":
                 # TPS-bucket hit with positive thermal margin: this is the
                 # architecturally correct outcome for ablators / TPS tiles
@@ -313,6 +368,13 @@ def render_table(results: list[CaseResult]) -> str:
             else:  # marginal
                 rank_label = f"#{r.matched_rank} of {r.marginal_count} (marginal)"
                 status_label = "⚠"
+        elif r.nearest_miss is not None:
+            match_label = (
+                f"`{r.nearest_miss}` fails "
+                f"{', '.join(r.nearest_miss_failed_checks) or 'screening'}"
+            )
+            rank_label = "—"
+            status_label = "✗"
         else:
             match_label = "—"
             rank_label = "—"
@@ -332,8 +394,13 @@ def render_top5_block(results: list[CaseResult]) -> str:
         lines.append(f"**{r.case.vehicle}** — {r.case.expected_family_label}")
         if r.top_5_viable:
             for i, name in enumerate(r.top_5_viable, 1):
+                as_substrate = (
+                    i - 1 < len(r.top_5_viable_substrate)
+                    and r.top_5_viable_substrate[i - 1]
+                )
+                mode = " (substructure under ablator)" if as_substrate else ""
                 marker = " ← historical match" if name == r.matched_material else ""
-                lines.append(f"  {i}. {name}{marker}")
+                lines.append(f"  {i}. {name}{mode}{marker}")
         else:
             lines.append("  *(no viable materials — every candidate failed thermal or structural)*")
         if r.case.notes:

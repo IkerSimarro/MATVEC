@@ -59,13 +59,12 @@ value.
 """
 
 import io
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 
 from .physics_engine import run_analysis, PhysicsResult
 from .matching_engine import match_materials, MatchResult
-from .session import SessionSchema
 from .api import apply_turbine_override
 
 
@@ -162,12 +161,12 @@ _INPUT_ORDER = ("mach", "mass", "R_n", "g_load")
 
 
 # Plain-English translations of the four sweep-input keys. Single
-# source of truth — imported by app.py for the chart's Y-axis labels,
-# the materials-table "Critical input" column, and the risk-notes
-# block; rendered into the matplotlib chart by _render_tornado. Adding
+# source of truth — imported by ui/charts.py (tornado labels),
+# ui/tradeoffs.py (robustness table) and core/latex_export.py (report);
+# rendered into the matplotlib chart by _render_tornado. Adding
 # a fifth sweep input would mean adding it here AND to _INPUT_ORDER
 # and the four lookup helpers below — keep the two structures aligned.
-_INPUT_DISPLAY_NAMES = {
+INPUT_DISPLAY_NAMES = {
     "mach":   "Peak Mach",
     "mass":   "Vehicle mass",
     "R_n":    "Nose radius",
@@ -348,7 +347,7 @@ def _render_tornado(top_material_name, tornado_data, baseline_min_margin):
       <material>?") — the baseline-margin number is now surfaced
       separately as a Streamlit ``st.metric`` next to the chart, so
       the chart itself doesn't have to carry that weight.
-    * Y-axis labels run through ``_INPUT_DISPLAY_NAMES`` so the chart
+    * Y-axis labels run through ``INPUT_DISPLAY_NAMES`` so the chart
       matches the "Critical input" column wording elsewhere in the UI.
     * figsize/dpi are tuned so the source PNG width (~550 px) is the
       LaTeX render width (~5.07 in @ 0.78 textwidth on A4) at native
@@ -387,7 +386,7 @@ def _render_tornado(top_material_name, tornado_data, baseline_min_margin):
     # Sort by magnitude descending — largest swing on top. Convert
     # raw fractional shifts to percentage points for display.
     items     = sorted(tornado_data.items(), key=lambda kv: kv[1], reverse=True)
-    labels    = [_INPUT_DISPLAY_NAMES.get(k, k) for k, _ in items]
+    labels    = [INPUT_DISPLAY_NAMES.get(k, k) for k, _ in items]
     values_pp = [v * 100.0 for _, v in items]
 
     y = np.arange(len(items))
@@ -502,8 +501,7 @@ def run_sensitivity(envelope, vehicle_category, spec=None):
     Determinism: the sweep grid is ``numpy.linspace((1-d)*x, (1+d)*x,
     n)`` for each input. Two calls with the same envelope, category,
     and spec produce byte-identical ``chart_png`` and equal
-    ``materials`` lists. This is enforced by the determinism test in
-    Deliverable E.
+    ``materials`` lists (tests/test_sensitivity.py checks this).
 
     Side-effect freedom: ``run_sensitivity`` does not mutate
     ``envelope``, does not touch ``materials_db``, and does not

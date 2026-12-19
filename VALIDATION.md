@@ -1,109 +1,106 @@
 # MATVEC Validation
 
 ## Purpose
-This document compares MATVEC's material recommendations against the
-materials actually used on 6 well-documented historical aerospace systems.
-The goal is credibility: a viewer who knows aerospace materials should be
-able to read the table below and decide whether MATVEC's physics + matching
-engine produce defensible recommendations.
+
+This document compares MATVEC's material recommendations with the
+materials actually used on six well-documented aerospace systems. A
+reader who knows aerospace materials should be able to check each row
+and judge whether the physics and the screening produce defensible
+answers, including where they do not.
 
 ## Methodology
-For each historical vehicle:
 
-1. **Envelope** is taken from primary published sources (flight manual,
-   NASA technical report, or peer-reviewed monograph). All envelopes are
-   single peak conditions, not full-mission averages — MATVEC analyses
-   the worst-case load, so the envelope must capture peak Mach + peak
-   thermal load.
+1. **Envelope.** Each vehicle is evaluated at one peak condition (peak
+   Mach and the altitude where it occurs), taken from the cited source.
+   MATVEC screens the worst case, so the envelope is the hottest point,
+   not a mission average.
 
-2. **Historical material** is the primary structural / hot-face material
-   actually flown. Where the vehicle used a *family* of related alloys
-   (e.g., SR-71's various Ti grades), any member of that family counts
-   as a match — MATVEC isn't expected to predict the specific lot a
-   manufacturer chose, only that it lands in the right alloy family.
+2. **Historical material.** The primary structural or hot-face material
+   actually flown. Where a vehicle used a family of related alloys, any
+   member of that family in the database counts as a match. MATVEC is
+   expected to land in the right family, not to pick the manufacturer's
+   exact grade.
 
-3. **Design lifetime** is taken from each vehicle's documented service
-   life: SR-71 (3,000 h), X-15 (50 h), Concorde (25,000 h), Apollo CM
-   (1 h, single mission), Space Shuttle Orbiter (25,000 h fleet
-   accrual), CFM56-class HPT blade (25,000 h overhaul interval). The
-   lifetime drives the Larson-Miller creep stage in the matching
-   engine: at sustained-load lifetimes (≥1,000 h) materials must
-   survive both the static thermal+structural snapshot AND the
-   rupture-stress envelope at (T_wall, lifetime). This is what
-   eliminates conventional Al 2024 / 7075 from sustained M=2 cruise:
-   they survive 100 °C for one flight but creep their way to rupture
-   at 25,000 h.
+3. **Design lifetime** drives the Larson-Miller creep check: SR-71
+   3,000 h, X-15 50 h, Concorde 25,000 h, Apollo CM 1 h, Shuttle
+   Orbiter 25,000 h, CFM56-class blade 25,000 h. A material must pass
+   creep at (T_wall, lifetime) as well as the thermal and structural
+   checks. The check runs at every lifetime, but at short ones almost
+   every material passes it; the PDF report only shows its creep
+   section from 1,000 h.
 
-4. **Panel thickness** is set per vehicle for the 1D transient heat
-   solver (Phase 7 rollout): SR-71 1.5 mm Ti skin, X-15 2 mm,
-   Concorde 2 mm Al-Cu, Apollo CM 25 mm bonded honeycomb, Space
-   Shuttle Orbiter 2 mm, CFM56-class blade 1 mm airfoil leaf. The
-   transient solver runs whenever the per-mission flight duration
-   is below 300 s (boost-coast trajectories, single-mission
-   capsules); for sustained flights the static T_wall check is
-   correct and the transient stage is a no-op. None of the six
-   validation cases trigger the transient solver at the design
-   point (all six are evaluated at the peak Mach / peak-heating
-   moment, which is by definition the worst-case envelope the
-   static check is built for). The transient stage is a separate
-   guarantee for short-duration custom envelopes, not a validation
-   case here.
+4. **Panel thickness** feeds the 1D transient conduction solver, which
+   only runs for flights shorter than 300 s. Every case here is
+   evaluated at a sustained peak condition, so none of them triggers
+   it; the transient check is exercised by the collegiate sounding
+   rocket preset instead.
 
-5. **MATVEC match** runs the envelope through the full pipeline
-   (`run_session`) and looks up the historical material in three places,
-   in priority order:
-   - **viable list** — load-bearing structural materials whose thermal,
-     strength, AND creep margins all pass at the envelope's worst-case
-     conditions. A hit here is a strong match (✓).
-   - **TPS bucket with positive thermal margin** — ablators (AVCOAT,
-     PICA), reusable TPS tiles (LI-900, AETB-8), and CMC heat shields
-     (RCC). The matching engine routes these to a separate
-     `tps_coatings` list because real designs pair them with a load-
-     bearing substrate (the TPS itself is non-structural). A hit here
-     with positive thermal margin is also a strong match (✓), because
-     for a vehicle that genuinely uses TPS this is the architecturally
-     correct outcome.
-   - **marginal list** — materials that pass thermal but have <20%
-     structural OR creep margin (or vice versa). A hit here is a
-     weak match (⚠); real aerospace materials do operate in this band
-     (Concorde's Al 2618 is the textbook case), but it signals MATVEC
-     is recommending edge-of-envelope.
+5. **Where the historical material is looked for**, in this order:
+   - **Viable list:** passes the thermal, structural and creep checks
+     with margin. A hit is a strong match (✓).
+   - **TPS list with positive thermal margin:** ablators (AVCOAT,
+     PICA), reusable tiles (LI-900, AETB-8) and RCC are listed
+     separately as coatings because they are not load-bearing. A hit
+     with positive thermal margin is also a strong match (✓).
+   - **Marginal list:** no check fails, but at least one is thin: the
+     thermal ceiling clears the nominal wall temperature but not the
+     worst case of the uncertainty band, or the structural or creep
+     margin is below 20 %. CMCs below Mach 5 are also placed here, by
+     a ranking penalty. A hit is a weak match (⚠).
 
-   No hit in any of the three is a miss (✗).
+   No hit in any of the three is a miss (✗); the table then names the
+   historical material and the checks it failed.
 
-6. **Acceptance criterion:** at least 4 of 6 vehicles must produce a
-   strong match (viable or TPS-with-positive-thermal-margin). The
-   weaker target — 4 of 6 in the viable list specifically — would
-   penalise vehicles like Apollo and the Shuttle Orbiter that are
-   architecturally TPS-protected, where the historical material was
-   never expected to be load-bearing.
+6. **Substructure under an ablator.** For reentry and hypersonic
+   aircraft (and any vehicle with T_wall ≥ 1200 K, except turbines),
+   MATVEC assumes an ablative or TPS layer and re-checks the metals as
+   the substructure beneath it, at an assumed soak temperature of
+   400 K (or ambient, if higher). The soak temperature is an
+   assumption, not a computed value, and almost every metal passes at
+   400 K. A match that only exists in this mode is marked "as
+   substructure under ablator" and should be read as weak evidence.
+
+7. **What the rank means.** Ranks come from the order of each list:
+   - aircraft, hypersonic aircraft and missiles: lightest material first;
+   - other categories: least over-designed material first (smallest
+     adequate margin);
+   - TPS list: largest thermal margin first.
+
+   A deep rank is therefore not a failure: it usually means the
+   historical material is denser, or has more margin, than the ones
+   listed above it.
+
+8. **Acceptance criterion:** at least 4 of 6 strong matches (viable,
+   or TPS with positive thermal margin). Requiring 4 of 6 in the
+   viable list alone would penalise Apollo and the Shuttle, whose
+   historical hot-face materials were never meant to be load-bearing.
 
 ## Results
 <!-- VALIDATION_TABLE_BEGIN (autogenerated by scripts/run_validation.py) -->
 | Vehicle | Envelope | Expected family | MATVEC match | Rank | Status | Source |
 |---|---|---|---|---|---|---|
-| SR-71 Blackbird | M3.2 / 25 km / 30,600 kg | Titanium (Ti-6Al-4V family) | `Ti-5Al-2.5Sn` | #1 of 2 | ✓ | Goodall, *SR-71 Blackbird* (1995); SR-71A Flight Manual |
-| X-15 | M6.7 / 30 km / 15,196 kg | Inconel X-750 (nickel superalloy) | `Inconel X-750` | #13 of 17 | ✓ | NASA SP-4221, *The X-15 Hypersonic Flight Research Program* |
-| Concorde | M2.04 / 18 km / 78,000 kg | 2xxx-series Aluminum (Al 2618 not in DB) | `2219-T87` | #10 of 13 (marginal) | ⚠ | Owen, *Concorde and the Americans* (1997); Aérospatiale-BAe materials reports |
+| SR-71 Blackbird | M3.2 / 25 km / 30,600 kg | Titanium alloys | `Ti-5Al-2.5Sn` | #1 of 2 | ✓ | Goodall, *SR-71 Blackbird* (1995); SR-71A Flight Manual |
+| X-15 | M6.7 / 30 km / 15,196 kg | Inconel X-750 (nickel superalloy) | `Inconel X-750` | #13 of 17 (as substructure under ablator) | ✓ | NASA SP-4221, *The X-15 Hypersonic Flight Research Program* |
+| Concorde | M2.04 / 18 km / 78,000 kg | 2xxx-series Aluminum (Al 2618 not in DB) | `2219-T87` | #7 of 13 (marginal) | ⚠ | Owen, *Concorde and the Americans* (1997); Aérospatiale-BAe materials reports |
 | Apollo Command Module | M22 / 70 km / 5,560 kg | Avcoat ablator (or PICA-class equivalent) | `AVCOAT` | #1 of 10 (TPS) | ✓ | NASA SP-368, *Biomedical Results of Apollo*; NASA TM-X-2069 |
 | Space Shuttle Orbiter | M25 / 80 km / 78,000 kg | RCC + LI-900 (TPS) over Al 2024 substrate | `RCC` | #7 of 10 (TPS) | ✓ | NASA SP-2010-3408, *Wings in Orbit*; NASA TM-2011-216154 |
-| CFM56-class HPT blade | M0.5 / 0 km / 50 kg | Single-crystal nickel (CMSX-4 or Rene N5) | `CMSX-4` | #39 of 42 | ✓ | Cohen/Rogers/Saravanamuttoo, *Gas Turbine Theory* 6e Ch. 7; *ASM Specialty Handbook: Heat-Resistant Materials* |
+| CFM56-class HPT blade | M0.5 / 0 km / 50 kg | Single-crystal nickel (CMSX-4 or Rene N5) | `CMSX-4` fails thermal, structural, creep | — | ✗ | Cohen/Rogers/Saravanamuttoo, *Gas Turbine Theory* 6e Ch. 7; *ASM Specialty Handbook: Heat-Resistant Materials* |
 
-**Summary:** 5 of 6 vehicles match the historical material choice in the viable list (3) or the TPS bucket with positive thermal margin (2). 1 additional match(es) found in the marginal list. Acceptance criterion (≥4 of 6 strong matches — viable or TPS): **PASS**.
+**Summary:** 4 of 6 vehicles match the historical material choice in the viable list (2) or the TPS bucket with positive thermal margin (2). 1 additional match(es) found in the marginal list. Acceptance criterion (≥4 of 6 strong matches — viable or TPS): **PASS**.
 
 
 ### Top-5 viable materials per vehicle (for context)
 
-**SR-71 Blackbird** — Titanium (Ti-6Al-4V family)
+**SR-71 Blackbird** — Titanium alloys
   1. Ti-5Al-2.5Sn ← historical match
   2. Ti-6Al-2Sn-4Zr-2Mo
 
 **X-15** — Inconel X-750 (nickel superalloy)
   1. Carbon-Carbon Composite
   2. C/SiC CMC
-  3. IN-100
-  4. Astroloy
-  5. Nimonic 105
+  3. IN-100 (substructure under ablator)
+  4. Astroloy (substructure under ablator)
+  5. Nimonic 105 (substructure under ablator)
 
 **Concorde** — 2xxx-series Aluminum (Al 2618 not in DB)
   1. Ti-6Al-4V
@@ -118,21 +115,17 @@ For each historical vehicle:
   2. C/SiC CMC
   3. Carbon-Carbon Composite
   4. Tungsten
-  5. MP35N
+  5. MP35N (substructure under ablator)
 
 **Space Shuttle Orbiter** — RCC + LI-900 (TPS) over Al 2024 substrate
-  1. IN-100
-  2. Astroloy
-  3. Nimonic 105
-  4. Udimet 720
-  5. Nimonic 90
+  1. IN-100 (substructure under ablator)
+  2. Astroloy (substructure under ablator)
+  3. Nimonic 105 (substructure under ablator)
+  4. Udimet 720 (substructure under ablator)
+  5. Nimonic 90 (substructure under ablator)
 
 **CFM56-class HPT blade** — Single-crystal nickel (CMSX-4 or Rene N5)
   1. C/SiC CMC
-  2. Ti-3Al-2.5V
-  3. 4340 Steel
-  4. 300M
-  5. AF1410
 
 <!-- VALIDATION_TABLE_END -->
 
@@ -140,146 +133,136 @@ For each historical vehicle:
 
 ### SR-71 Blackbird
 
-Top-of-list match. At Mach 3.2 / 25 km MATVEC computes a recovery-
-temperature wall of ~607 K, well below the TPS-unlock threshold (1200 K),
-so the matching engine works in the standard direct-evaluation mode and
-the aircraft category's exclusion rules apply (no polymer composites
-above Mach 2, density penalty for high-density alloys). The viable list
-collapses to two titanium grades: `Ti-5Al-2.5Sn` and `Ti-6Al-2Sn-4Zr-2Mo`,
-both Ti-6Al-4V cousins from the SR-71's actual alloy family. Conventional
-nickel superalloys (Inconel 718, etc.) survive the thermal load but get
-demoted by the aircraft category's specific-strength preference because
-they are roughly twice as dense as titanium for similar strength. This
-is exactly the trade Lockheed made: the SR-71 is ~93% titanium because
-mass dominates at this scale, and titanium covers the wall-temperature
-requirement with margin.
+**Strong match, direct.** At Mach 3.2 / 25 km the recovery-temperature
+model gives a nominal wall temperature of 607 K, with an uncertainty
+band of 516 to 699 K (±15 %). The aircraft category excludes
+refractory metals, UHTCs and (above Mach 2) polymer composites, and
+caps density at 5,000 kg/m³, which removes the nickel superalloys.
 
-The historical-record divergence is finer than MATVEC resolves: the
-specific Beta-21S and Ti-13V-11Cr-3Al grades used on early A-12
-prototypes were chosen for thin-gauge formability rather than strength
-or temperature ceiling. MATVEC doesn't model formability or weldability,
-so it lands on the right family without picking the right grade.
+Two titanium alloys are viable: Ti-5Al-2.5Sn (thermal ceiling 755 K)
+and Ti-6Al-2Sn-4Zr-2Mo (823 K). Both also pass creep at 3,000 h.
+Ti-6Al-4V is only **marginal**: its 625 K ceiling clears the nominal
+607 K but not the 699 K worst case. Aluminium alloys such as 2024-T3
+(423 K ceiling) fail outright.
+
+The real aircraft was built mostly from titanium alloys; its main
+alloy, the beta alloy Ti-13V-11Cr-3Al (B-120VCA), is not in the
+database. MATVEC lands on the right family, not the right grade, and
+does not model formability or weldability, which drove the grade
+choice.
 
 ### X-15
 
-Match in viable list at rank #13. At Mach 6.7 / 30 km, MATVEC's
-Sutton-Graves stagnation heating drives T_wall to roughly 1300 K — hot
-enough that the score function (min of thermal and structural margin
-fractions) over-rewards materials with very large thermal headroom,
-pushing Carbon-Carbon and C/SiC CMC to the top despite the X-15 not
-having actually used either. Inconel X-750, the historical primary
-structure, lands at #13 with positive margins on both axes — it survives,
-it's just outranked.
+**Match, but weak: it comes from the substructure re-check.** At
+Mach 6.7 / 30 km with a 0.3 m nose radius, Sutton-Graves stagnation
+heating gives a radiation-equilibrium wall temperature of 1645 K.
+That is a stagnation-point value; the rest of the airframe ran much
+cooler. Evaluated directly at 1645 K, Inconel X-750 (ceiling 1144 K)
+fails.
 
-The real X-15 used Inconel X-750 not because it had the largest thermal
-margin available but because it was the highest-strength alloy that
-could be wrought, welded, and inspected with 1959-era manufacturing.
-MATVEC's score function is conservative-but-margin-greedy and would
-recommend ceramics that the X-15 program could not have built. The
-ranking is wrong; the viability call is right.
+The hypersonic-aircraft category always assumes an ablative layer, so
+the metals are re-checked as substructure at the assumed 400 K soak.
+Inconel X-750 passes there and appears at #13 of 17. The list is
+lightest first, which is why Carbon-Carbon and C/SiC, the only two
+materials that pass directly at 1645 K, come first.
+
+This shows that the X-15's alloy family is admissible, not that MATVEC
+predicts it: at 400 K almost any metal passes. The standard X-15 used
+Inconel X-750 as an exposed hot structure, which MATVEC's
+stagnation-point temperature cannot represent.
 
 ### Concorde
 
-Marginal hit on `2219-T87` (heat-resistant Al-Cu, Saturn V tank
-alloy and the closest in-database analogue to Concorde's actual
-Al 2618 / RR58). Under the new lifecycle-aware screening with
-25,000 h design lifetime, **`2024-T3` is now correctly rejected
-on creep** — its Larson-Miller rupture stress at 100 °C × 25,000 h
-falls below the σ_required of ~117 MPa, which is exactly the
-historical reason Hiduminium RR58 was developed in the 1960s.
-2219-T87 survives marginally because its higher-temperature
-creep capability sits closer to RR58's. This is a more honest
-result than the pre-creep round, where 2024-T3 was wrongly flagged
-as "marginal-but-survivable" at the same envelope.
+**Weak match (marginal).** At Mach 2.04 / 18 km the nominal wall
+temperature is 370 K, with a worst case of 425 K. The viable list is
+nine titanium alloys, lightest first. Every aluminium alloy is
+marginal, because their thermal ceilings (394 to 423 K) clear the
+nominal 370 K but not the 425 K worst case.
 
-Al 2618 (RR58), the heat-resistant aluminum specifically
-developed for Concorde's M2.04 / 18 km cruise condition, is not in
-materials_db.py. The closest chemical analogues — 2024-T3 (Al-Cu-Mg)
-and 2219-T87 (Al-Cu) — both appear in the marginal list, indicating
-they pass thermal but sit close to the structural margin threshold.
-MATVEC's top-5 viable for this envelope is dominated by titanium grades,
-which is technically correct (titanium also survives Concorde's wall
-temperature) but ignores Concorde's mass-driven preference for aluminum
-at the scale of a 78-tonne airliner.
+With the 25,000 h design lifetime the creep check separates the
+aluminium alloys:
+- **2219-T87** (#7 of 13 marginal) passes creep: Larson-Miller rupture
+  stress of 122 MPa against 100 MPa required.
+- **2024-T3** fails creep (83 MPa against 104 MPa) and is not viable.
 
-This is the cleanest example of an honest model limitation: the materials
-database does not include Al 2618 / RR58 as a distinct entry, and per
-the project's standing rule we do not add to the database to chase
-validation results. A reader interpreting this row should understand
-that MATVEC is recommending a Ti-family aircraft for the Concorde
-envelope, which is not what Concorde was built from but is technically
-defensible at the M=2 cruise condition.
+Concorde's skin was RR58 (Al 2618), an Al-Cu-Mg-Ni alloy chosen for
+its creep resistance at sustained elevated temperature. It is not in
+the database, and per this project's rule, materials are not added to
+chase a validation result. 2219-T87 is the closest analogue present.
+
+The tool's top recommendation for this envelope is titanium. That is
+technically defensible at 370-425 K, but it ignores the cost and mass
+trade that made aluminium the right answer for a 78-tonne airliner.
 
 ### Apollo Command Module
 
-Strong match in the TPS bucket: AVCOAT lands at rank #1 of 10 in
-`tps_coatings` with a +2090 K thermal margin — an enormous figure that
-reflects the ablator's design margin, not its steady-state survival
-temperature (ablators work by mass loss, not thermal equilibrium).
-Carbon phenolic, PICA, and PICA-X all rank similarly high.
+**Strong match in the TPS list.** At Mach 22 / 70 km (6.5 km/s) with a
+4.69 m blunt-body radius, the stagnation wall temperature is 1410 K.
+AVCOAT ranks #1 of 10 TPS materials with a +2090 K thermal margin.
+Ablators survive by charring and mass loss rather than by staying
+below a service temperature, so the size of that margin reflects the
+database ceiling, not a physical prediction.
 
-The viable list for Apollo's M22 / 70 km envelope is filled with
-refractory metals (Niobium C-103, Tungsten) and CMCs (C/SiC, Carbon-
-Carbon Composite) — these are the materials that would survive the
-1410 K wall temperature steady-state, but no Apollo-era engineering
-team would have built a manned capsule out of niobium. MATVEC's
-TPS-bucket logic correctly captures the architectural reality: a
-reentry capsule is built around an ablator, and the underlying
-substructure (Apollo used aluminum honeycomb + stainless steel) is
-shielded from the steady-state wall temperature by the ablator's
-mass-loss cooling. The validation passes because the model recognises
-this routing, not because the steady-state physics suddenly works for
-ablators.
+The viable list starts with the materials that survive 1410 K
+directly (Niobium C-103, C/SiC, Carbon-Carbon, Tungsten), followed by
+nickel and cobalt alloys that only pass as substructure at 400 K.
+No capsule was built from niobium; the TPS list is the
+architecturally meaningful result here.
+
+Caveat: 6.5 km/s is well below a lunar-return entry (about 11 km/s),
+so this row tests the TPS routing at a lower-energy point, not the
+peak Apollo heating case.
 
 ### Space Shuttle Orbiter
 
-Strong match in the TPS bucket at rank #7 of 10: RCC (Reinforced
-Carbon-Carbon, the actual material of the Shuttle's nose cap and wing
-leading edges) shows a positive +47 K thermal margin at the M25 / 80 km
-envelope. Higher-ranked entries above RCC are all ablators (AVCOAT,
-Carbon phenolic, PICA, PICA-X, SLA-561V, SIRCA) which are not what the
-Shuttle used — but RCC's lower rank reflects the fact that ablators
-have more thermal headroom than reusable CMCs, not that RCC is the
-wrong choice.
+**Strong match in the TPS list, at the edge.** At Mach 25 / 80 km with
+a 0.3 m nose radius, the stagnation wall temperature is 1736 K. RCC,
+the Orbiter's nose-cap and wing-leading-edge material, is #7 of 10 in
+the TPS list. It is marginal, with a +47 K thermal margin. The six
+entries above it are ablators, which have larger thermal margins but
+are not what the Orbiter flew. LI-900 and AETB-8 tiles fail at
+1736 K, which is consistent with their use on cooler acreage rather
+than at the nose.
 
-The viable list (which represents the substructure under the TPS) is
-nickel superalloys, which is *not* what the Orbiter actually used —
-the real substructure was aluminum 2024 / 2219, protected from the
-wall temperature by the LI-900 and RCC TPS. MATVEC treats the case as
-`vehicle_category="hypersonic_aircraft"` rather than `reentry`, which
-is defensible (the Orbiter performed a hypersonic glide reentry, not a
-capsule-style ballistic reentry) but it means the matching engine
-doesn't run the substrate-mode pass that would surface aluminum at the
-TPS-protected back-face temperature. Reading the row honestly: MATVEC
-correctly identifies RCC as a viable TPS option, and a substrate-mode
-re-run with a TPS-protected back-face soak would surface Al 2024 as
-the substructural recommendation. The current top-of-list nickel
-superalloys are an over-spec, not a wrong-family answer.
+The viable list consists entirely of nickel and cobalt alloys checked
+as substructure at 400 K. The real substructure was aluminium alloy.
+Aluminium is not offered because the regime filter rates aluminium
+alloys for subsonic and supersonic flight only, so it removes them
+before the substructure re-check runs.
 
 ### CFM56-class HPT blade
 
-Match in viable list at rank #39. The turbine override sets T_wall to
-the hot-section gas temperature (1400 K) and the matching engine's
-turbine-category exclusions correctly ban aluminum and polymer
-composites; what survives are nickel superalloys, refractory metals,
-and CMCs. CMSX-4, the historical single-crystal nickel for CFM56-class
-HPT blades, lands at #39 of 43 viable materials.
+**Miss.** MATVEC does not reproduce the historical choice. Evaluated
+directly at the 1400 K hot-section metal temperature, CMSX-4 fails all
+three checks:
 
-The deep ranking is the score function again: at 1400 K the highest-
-melting refractories (Tungsten, Niobium C-103) and CMCs (C/SiC, SiC/SiC)
-have larger thermal margins than nickel single-crystals, so they
-outscore CMSX-4 even though no real engine uses tungsten airfoils
-(too dense, too brittle, oxidises catastrophically above ~600 °C).
-The viability call is correct — CMSX-4 *is* survivable at this
-envelope, which is exactly what the historical record says — but the
-ranking is once again margin-greedy in a way that doesn't reflect the
-multi-objective trade real turbine designers solve. The Pareto and
-density-penalised ranking views in the UI handle this better than the
-raw score does; the raw score is the conservative-feasibility filter,
-not the design-recommendation engine.
+- **Thermal:** its database ceiling is 1255 K, below 1400 K.
+- **Structural:** the required stress is 729 MPa against a derated
+  strength of 198 MPa. Almost all of that requirement is the
+  restrained thermal-stress term (0.4·E·α·ΔT with ΔT ≈ 1110 K), not
+  centrifugal load, which MATVEC does not model.
+- **Creep:** Larson-Miller rupture stress at 1400 K × 25,000 h is
+  37 MPa.
+
+The only material left in the viable list is C/SiC CMC.
+
+Real HPT blades survive this environment through film cooling and a
+thermal-barrier coating, which keep the alloy itself below its
+limit, and their dominant stress is centrifugal rather than
+restrained thermal expansion. MATVEC models none of these, so this
+row marks the edge of what the tool can say: it is an airframe
+screening tool, not a turbine-blade one.
+
+Until December 2026 this row showed a ✓ for CMSX-4. That came from a
+bug: any wall temperature above 1200 K switched on the "metal under
+an ablative heat shield" second pass, including for the turbine
+category, which has no heat shield. The metals were then checked at
+an assumed 400 K soak, where almost anything passes (4340 steel and
+Ti-3Al-2.5V were listed as viable turbine-blade materials). The
+turbine category now never enters that mode.
 
 ## Reproducing this document
-Run `python scripts/run_validation.py` from the project root. The script
-regenerates the table block (between the AUTOGEN markers) deterministically;
-the methodology + per-vehicle prose sections are hand-written and preserved
-across runs.
+
+Run `python scripts/run_validation.py` from the project root. It
+regenerates the block between the AUTOGEN markers; the methodology and
+per-vehicle sections are written by hand and kept across runs.

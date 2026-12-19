@@ -210,8 +210,7 @@ class TestDefaults(unittest.TestCase):
 
 
 class TestDesignLifetimeRoundTrip(unittest.TestCase):
-    """``design_lifetime_hours`` was added in the lifecycle / creep
-    rollout. It must round-trip through dict and JSON, default cleanly
+    """``design_lifetime_hours`` drives the creep check. It must round-trip through dict and JSON, default cleanly
     when absent, and coerce integer literals to float (same convention
     as the rest of the envelope).
     """
@@ -270,7 +269,7 @@ class TestDesignLifetimeRoundTrip(unittest.TestCase):
 
 
 class TestPanelThicknessAndProfileRoundTrip(unittest.TestCase):
-    """Phase 7.0 schema additions: ``panel_thickness_m`` and
+    """Transient-heat inputs: ``panel_thickness_m`` and
     ``flight_profile``. Both are optional (defaulted) so older
     session JSONs without them load with the schema defaults.
     """
@@ -349,9 +348,7 @@ class TestPresetParity(unittest.TestCase):
     json_to_session, and (b) have a matching (vehicle_category, mach)
     entry in core.presets.CANONICAL_PRESETS.
 
-    Repointed from the deleted app.EXAMPLES dict to the bundled JSON
-    folder when the in-sidebar preset dropdown was removed. Catches
-    the case where someone hand-edits a bundled JSON file or forgets
+    Catches the case where someone hand-edits a bundled JSON file or forgets
     to re-run scripts/generate_example_presets.py after editing
     CANONICAL_PRESETS in core/presets.py.
     """

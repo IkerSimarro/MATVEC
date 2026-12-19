@@ -33,7 +33,7 @@ _SCRIPTS_DIR = _PROJECT_ROOT / "scripts"
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from run_validation import VALIDATION_CASES, evaluate_case  # noqa: E402
+from run_validation import VALIDATION_CASES, evaluate_case, render_table  # noqa: E402
 
 
 class TestHistoricalValidation(unittest.TestCase):
@@ -76,9 +76,32 @@ class TestHistoricalValidation(unittest.TestCase):
         # LI-900, AETB-8, or PICA.
         self._assert_strong_match(4)
 
-    def test_cfm56_single_crystal_nickel(self):
-        # CFM56-class HPT blade: viable hit on CMSX-4 / PWA 1484 etc.
-        self._assert_strong_match(5)
+    def test_cfm56_is_an_honest_miss(self):
+        # CFM56-class HPT blade: MATVEC does NOT reproduce the historical
+        # choice. CMSX-4's 1255 K database ceiling is below the 1400 K
+        # metal temperature, and MATVEC does not model film cooling or
+        # thermal-barrier coatings. The report must say which check
+        # rejected the historical alloy instead of hiding the miss.
+        result = evaluate_case(VALIDATION_CASES[5])
+        self.assertIsNone(result.matched_material)
+        self.assertEqual(result.nearest_miss, "CMSX-4")
+        self.assertIn("thermal", result.nearest_miss_failed_checks)
+
+
+class TestMatchProvenance(unittest.TestCase):
+    """A match that only exists because a metal was re-checked as the
+    substructure under an ablative layer (at an assumed 400 K soak) is a
+    much weaker result than a direct pass. The report must say which."""
+
+    def test_x15_match_is_reported_as_substructure(self):
+        result = evaluate_case(VALIDATION_CASES[1])
+        self.assertEqual(result.matched_mode, "substrate")
+        self.assertIn("substructure", render_table([result]))
+
+    def test_sr71_match_is_direct(self):
+        result = evaluate_case(VALIDATION_CASES[0])
+        self.assertEqual(result.matched_mode, "direct")
+        self.assertNotIn("substructure", render_table([result]))
 
 
 class TestValidationCoverage(unittest.TestCase):

@@ -1,8 +1,7 @@
 """
 core/component_zones.py — per-zone material recommendations.
 
-Item 6 of the six-improvement plan. The whole-vehicle MatchResult that
-match_materials() returns represents the *worst* zone of the vehicle —
+The whole-vehicle MatchResult that match_materials() returns represents the *worst* zone of the vehicle —
 the leading edge, stagnation point, or hot-section blade tip — because
 that is where T_wall and sigma_req peak. But a real airframe is built
 out of zones with very different thermal and structural demands: an
@@ -48,17 +47,15 @@ Cross-cutting design notes
 * No physics-engine constants are touched. Zone scaling rebuilds
   ThermalResults / StructuralResults / PhysicsResult via
   ``dataclasses.replace`` and feeds the result back into the
-  unmodified ``match_materials``. This keeps the settled physics
-  layer (HANDOFF.md §6) immutable.
+  unmodified ``match_materials``, so the physics layer is unchanged.
 * Audience: small-rocket / university / startup-concept users.
   Zone descriptions are plain-English ("nose tip", "fuselage skin")
   rather than CFD jargon.
 """
 
 import dataclasses
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from .physics_engine import PhysicsResult, ThermalResults, StructuralResults
 from .matching_engine import match_materials, MatchResult
 
 

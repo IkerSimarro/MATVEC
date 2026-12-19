@@ -1,5 +1,5 @@
 """
-Test suite for latex_export.py — Phase 6 of MATVEC.
+Test suite for core/latex_export.py.
 
 Verifies the text-content invariants in the generated LaTeX source that
 back the communication/presentation fixes from the audit:
@@ -66,6 +66,21 @@ class TestStructuralSigmaReqGating(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # TestPropulsionLabels — Fixes 4 + 7
 # ---------------------------------------------------------------------------
+class TestSafetyFactorAttribution(unittest.TestCase):
+    """The 1.5 ultimate factor of safety comes from the airworthiness rules
+    (14 CFR / CS 25.303). MIL-HDBK-5 (now MMPDS) supplies material
+    allowables, not the factor of safety."""
+
+    def test_report_cites_25_303(self):
+        tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
+        self.assertIn("25.303", tex)
+
+    def test_report_body_does_not_credit_mil_hdbk_5(self):
+        tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
+        body = tex.split(r"\begin{thebibliography}")[0]
+        self.assertNotIn("MIL-HDBK-5", body)
+
+
 class TestPropulsionLabels(unittest.TestCase):
     """§6 labels reference an energy budget, not mission fuel estimates."""
 
@@ -94,7 +109,7 @@ class TestPropulsionLabels(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestThermalDisclaimerRewrite — Item 3 of the six-improvement plan
+# TestThermalDisclaimerRewrite — the report names the thermal model it used
 # ---------------------------------------------------------------------------
 class TestThermalDisclaimerRewrite(unittest.TestCase):
     """§4 M<5 disclaimer must use confident model-selection framing.
@@ -111,7 +126,7 @@ class TestThermalDisclaimerRewrite(unittest.TestCase):
         # And mentions the Sutton-Graves branch positively (model selection,
         # not 'not applicable')
         self.assertIn("Sutton-Graves", tex)
-        self.assertIn("Tauber-Sutton", tex)
+        self.assertIn("radiative heating is neglected", tex)
 
     def test_m_lt_5_disclaimer_uses_model_selection_framing(self):
         """The disclaimer should frame model choice as a selection rule."""
@@ -131,7 +146,7 @@ class TestThermalDisclaimerRewrite(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestPerVehicleFuelReference — Item 5 of the six-improvement plan
+# TestPerVehicleFuelReference — fuel reference matches the vehicle category
 # ---------------------------------------------------------------------------
 class TestPerVehicleFuelReference(unittest.TestCase):
     """Each vehicle category renders its own reference fuel label.
@@ -230,9 +245,9 @@ class TestTurbineLatexBranches(unittest.TestCase):
     """Turbine category + hot-section override rewrites §4 and §6."""
 
     def _tex_turbine(self):
-        from app import _apply_turbine_override
+        from core.api import apply_turbine_override
         physics = _run(0.5, 0.0, 50.0, 0.05, g_load=1.0)
-        physics = _apply_turbine_override(physics, 1400.0)
+        physics = apply_turbine_override(physics, 1400.0)
         match = match_materials(physics, vehicle_category="turbine")
         tex, _aux = generate_tex_source(physics, match, system_label="Turbine HPT")
         return tex
@@ -259,7 +274,7 @@ class TestTurbineLatexBranches(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestComponentZonesSection — Item 6 of the six-improvement plan
+# TestComponentZonesSection — per-zone recommendations section
 # ---------------------------------------------------------------------------
 class TestComponentZonesSection(unittest.TestCase):
     """The new §9 'Per-Zone Material Recommendations' must render for every
@@ -348,10 +363,10 @@ class TestComponentZonesSection(unittest.TestCase):
     def test_section_renders_for_turbine_with_hot_section_override(self):
         """Even with the turbine_inlet_override branch active in §4, the
         component-zone section must render with the turbine zones."""
-        from app import _apply_turbine_override
+        from core.api import apply_turbine_override
         from core.component_zones import CATEGORY_ZONES
         physics = _run(0.5, 0.0, 50.0, 0.05, g_load=1.0)
-        physics = _apply_turbine_override(physics, 1400.0)
+        physics = apply_turbine_override(physics, 1400.0)
         match = match_materials(physics, vehicle_category="turbine")
         tex, _aux = generate_tex_source(physics, match, system_label="Turbine HPT")
         self.assertIn(r"\label{sec:component_zones}", tex)

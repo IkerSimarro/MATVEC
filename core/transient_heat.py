@@ -1,8 +1,7 @@
 """
 core/transient_heat.py — 1D transient heat conduction solver.
 
-Phase 7.2 of the transient-heat rollout. Integrates the 1D heat
-equation through a panel of given thickness, with a convective heat
+Integrates the 1D heat equation through a panel of given thickness, with a convective heat
 flux applied to the hot face and an insulated cold face (worst-case
 upper bound on internal soak). The solver answers the engineering
 question this tool exists to answer:
@@ -13,10 +12,9 @@ question this tool exists to answer:
     substructure) over the flight?
 
 The peak back-face temperature is the screening value used for
-short-duration flights, replacing the steady-state recovery
-temperature that the existing thermal stage uses. For sustained
-flights the peak back-face converges to the steady-state surface
-temperature and the substitution is a no-op.
+flights shorter than 300 s, in place of the steady wall temperature.
+For long flights the back face converges to the steady surface
+temperature, so the substitution would change nothing.
 
 Math
 ----
@@ -26,10 +24,13 @@ The 1D heat equation through panel thickness x ∈ [0, L]:
     ∂T/∂t = α · ∂²T/∂x²
 
 with:
-  * **Hot face (x = 0)**: convective + radiative balance
-      k · ∂T/∂x|_{x=0} = q_conv(t) - ε · σ · T(0,t)^4 + ε · σ · T_amb^4
-    where q_conv(t) is the time-varying convective flux supplied by
-    the upstream Sutton-Graves / recovery-temperature physics.
+  * **Hot face (x = 0)**: convective + radiative balance; heat flux
+    into the panel is
+      q_in = q_conv(t) - ε · σ · T(0,t)^4 + ε · σ · T_amb^4
+    with the hot-wall-corrected Sutton-Graves flux
+      q_conv = q_SG,cold · (T_rec - T(0,t)) / (T_rec - T_amb)
+    so heating stops as the surface reaches the recovery temperature
+    T_rec = T_amb · (1 + r (γ-1)/2 M²), r = 0.85.
   * **Cold face (x = L)**: insulated (worst case)
       ∂T/∂x|_{x=L} = 0
 
@@ -46,34 +47,34 @@ Time integration
 
 Two schemes available, with automatic selection:
 
-* **Explicit forward-Euler** (default for short flights, large Δx,
-  diffusive materials): requires Fourier number Fo = α·Δt / Δx² ≤ 0.5
-  for stability. Cheap per step, but the stability constraint forces
-  millions of steps for long flights or thin panels.
+* **Explicit forward Euler**: requires Fourier number
+  Fo = α·Δt / Δx² ≤ 0.5 for stability (0.45 is used). Cheap per step,
+  but the stability limit forces many steps for long flights or thin,
+  diffusive panels.
 
-* **Crank-Nicolson implicit** (default for long flights, fine grid,
-  low-α materials): unconditionally stable, second-order accurate
-  in time. Requires solving a tridiagonal system per step but allows
-  arbitrary Δt.
+* **Implicit backward Euler**: unconditionally stable and L-stable,
+  first-order in time; one tridiagonal solve per step, with the T^4
+  surface term linearised by Picard iteration. Chosen over
+  Crank-Nicolson, which oscillates at the large Fourier numbers used
+  here (see ``_step_implicit``).
 
-`method="auto"` picks based on the estimated step count: stick with
-explicit when it would take ≤ 10⁵ steps, fall back to implicit
-otherwise.
+`method="auto"` uses explicit when it would take ≤ 10⁵ steps and
+implicit otherwise.
 
-Reference: Anderson, *Hypersonic and High-Temperature Gas Dynamics*,
-2nd ed., Ch. 6 for the convective + radiative boundary condition;
-Patankar, *Numerical Heat Transfer and Fluid Flow*, Ch. 4 for the
-finite-difference formulation. Crank & Nicolson, *A practical method
-for numerical evaluation of solutions of partial differential
-equations of the heat-conduction type* (1947) for the implicit
-scheme.
+References
+----------
+Anderson, *Hypersonic and High-Temperature Gas Dynamics*, 2nd ed.,
+    Ch. 6 (convective + radiative boundary condition).
+Patankar, *Numerical Heat Transfer and Fluid Flow*, 1980, Ch. 4
+    (finite-difference formulation).
+Sutton & Graves, NASA TR R-376, 1971 (stagnation-point heat flux).
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
-from typing import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Sequence
 
 from .materials_db import MaterialEntry
 from .physics_engine import (
@@ -88,8 +89,8 @@ from .physics_engine import (
 
 EXPLICIT_STEP_BUDGET = 100_000
 """Above this many estimated explicit time-steps the solver switches
-to Crank-Nicolson. Below it, explicit forward-Euler is cheap enough
-and avoids the tridiagonal-solve overhead."""
+to implicit backward Euler. Below it, explicit forward Euler is cheap
+enough and avoids the tridiagonal-solve overhead."""
 
 DEFAULT_N_NODES = 5
 """Default through-thickness discretisation. 5 nodes give 4 cells
@@ -117,12 +118,12 @@ class TransientHeatResult:
     was skipped:
 
     * ``"applied"``        — full integration completed.
-    * ``"not_applicable"`` — material category does not classically
-                             conduct (TPS ablator, ABS / Nylon
-                             polymer). The solver short-circuits with
-                             the steady-state recovery temperature
-                             so the matching engine has *something* to
-                             screen against, but the result is flagged.
+    * ``"not_applicable"`` — material category is not screened by
+                             classical conduction (TPS ablator, ABS /
+                             Nylon polymer), or the flight duration is
+                             zero. No temperatures are returned; the
+                             matching engine keeps the steady wall
+                             temperature for that material.
     * ``"unknown"``        — material has no sourced c_p. Solver
                              skips with a flag; matching engine
                              treats as pass-through.
@@ -157,8 +158,8 @@ def integrate_panel(
     n_nodes: int = DEFAULT_N_NODES,
     method: str = "auto",
 ) -> TransientHeatResult:
-    """Integrate the 1D heat equation through a panel under a
-    time-varying convective heat flux dictated by the flight profile.
+    """Peak surface, mid-plane and back-face temperatures of a panel
+    heated on one face over a flight (1D conduction, insulated back).
 
     Parameters
     ----------
@@ -173,19 +174,37 @@ def integrate_panel(
         interpolates linearly between samples. An empty sequence
         falls back to constant exposure at ``fallback_mach`` /
         ``fallback_alt_km`` for ``flight_duration_s``.
-    R_n_m : float
-        Stagnation-point nose radius, drives Sutton-Graves heat flux.
-    wall_emissivity : float
-        Surface emissivity for radiative re-emission at the hot face.
+    R_n_m : float, default 0.30
+        Stagnation-point nose radius [m] for the Sutton-Graves heat flux.
+    wall_emissivity : float, default 0.85
+        Surface emissivity [-] for radiative re-emission at the hot face.
     flight_duration_s : float or None
         Required when the profile is empty. The simulation runs from
         t=0 to t=flight_duration_s with constant conditions.
     fallback_mach, fallback_alt_km : float
         Steady-state design point used when no profile is supplied.
-    n_nodes : int
-        Through-thickness discretisation. Default 11.
-    method : str
-        ``"explicit"`` / ``"implicit"`` / ``"auto"`` (default).
+    n_nodes : int, default DEFAULT_N_NODES (5)
+        Through-thickness grid points, >= 3.
+    method : str, default "auto"
+        ``"explicit"`` / ``"implicit"`` / ``"auto"``.
+
+    Returns
+    -------
+    TransientHeatResult
+        Peak temperatures [K], time of the back-face peak [s], a
+        downsampled time history and the scheme used. Status
+        ``"not_applicable"`` (TPS / polymers) or ``"unknown"`` (no
+        sourced c_p) when the solve is skipped.
+
+    Raises
+    ------
+    ValueError
+        If ``panel_thickness_m <= 0`` or ``n_nodes < 3``.
+
+    Notes
+    -----
+    The panel starts at the ISA ambient temperature of the first
+    profile point. Material properties (k, rho, c_p) are constant.
     """
     # Short-circuit: TPS / polymer materials don't run the solver.
     if material.cp_data_status == "not_applicable":
