@@ -140,6 +140,7 @@ def _render_session_io(inputs: dict) -> None:
             vehicle_category=inputs["vehicle_category"],
             hot_section_temp_K=inputs["hot_section_temp_K"],
             cost_ceiling_usd=inputs["cost_ceiling_usd"],
+            component_location=inputs["component_location"],
         )
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         st.download_button(
@@ -238,6 +239,28 @@ def _more_inputs_window(bar_inputs: dict) -> None:
         st.rerun()
 
 
+COMPONENT_LOCATIONS = {
+    "stagnation": "Stagnation point (nose cap, leading edge)",
+    "panel": "Skin panel",
+}
+
+
+def _render_component_row() -> dict:
+    """Where the screened part sits on the vehicle."""
+    location = st.segmented_control(
+        "Component location", list(COMPONENT_LOCATIONS),
+        format_func=COMPONENT_LOCATIONS.get, required=True,
+        key="component_location",
+        help="Sets the wall temperature below Mach 5. A stagnation point "
+             "(nose cap, wing or inlet leading edge) stops the flow and "
+             "reaches the total temperature; a skin panel under a turbulent "
+             "boundary layer reaches about 89 % of the temperature rise. "
+             "At Mach 5 and above a panel gets the stagnation value "
+             "(conservative).",
+    )
+    return {"component_location": location}
+
+
 def render_envelope_bar() -> dict:
     """Example chips, the Flight envelope bar and its More inputs window.
     Returns every input value."""
@@ -269,8 +292,10 @@ def render_envelope_bar() -> dict:
              "input afterwards; pick Custom envelope to keep your own values.",
     )
     with st.container(border=True, key="envelope_bar"):
+        _section("Component")
+        bar_inputs = _render_component_row()
         _section("Flight envelope")
-        bar_inputs = render_envelope_inputs()
+        bar_inputs |= render_envelope_inputs()
         summary, more = st.columns([5, 1.3], vertical_alignment="center")
         summary.markdown(f'<div class="summary">{popup_summary(state)}</div>',
                          unsafe_allow_html=True)

@@ -111,6 +111,22 @@ class TestEnvelopeBarSmoke(unittest.TestCase):
         self.assertEqual(list(at.exception), [])
         self.assertEqual(at.title[0].value, "Concorde")
 
+    def test_component_location_defaults_to_the_stagnation_point(self):
+        at = _run_default()
+        control = at.segmented_control(key="component_location")
+        self.assertEqual(control.value, "stagnation")
+        labels = [m.label for m in at.metric]
+        self.assertIn("Stagnation-point temperature", labels)
+
+    def test_switching_to_skin_panel_reruns_the_screen(self):
+        at = _run_default()
+        at.segmented_control(key="component_location").set_value("panel").run()
+        self.assertEqual(list(at.exception), [])
+        temperature = next(m for m in at.metric if m.label == "Skin-panel temperature")
+        self.assertEqual(temperature.value, "626 K")
+        # The SR-71 example screens a stagnation point, so this is an edit.
+        self.assertEqual(at.title[0].value, "SR-71 Blackbird (edited)")
+
     def test_custom_then_example_again_reloads_it(self):
         """Picking Custom envelope and then the same example again must
         reload the example, not keep the edited values."""
@@ -390,6 +406,19 @@ class TestPageLayout(unittest.TestCase):
         at.number_input(key="mass_kg").set_value(70000.0).run()
         at.run()
         self.assertEqual(_safe_get(at.session_state, "mass_kg"), 70000.0)
+
+    def test_json_with_a_skin_panel_sets_the_location(self):
+        import dataclasses
+        from core.session import session_to_json
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        concorde = json_to_session((PRESETS_DIR / "concorde.json").read_text(encoding="utf-8"))
+        panel = session_to_json(dataclasses.replace(concorde, component_location="panel"))
+        at.file_uploader(key="session_json_upload").upload(
+            "panel.json", panel.encode("utf-8"), "application/json").run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(at.segmented_control(key="component_location").value, "panel")
+        self.assertIn("Skin-panel temperature", [m.label for m in at.metric])
 
     def test_no_sliders_in_window(self):
         at = _run_default()

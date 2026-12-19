@@ -55,7 +55,8 @@ def matches_preset(session: SessionSchema, preset: SessionSchema) -> bool:
     converts Mach there and back. Options (turbine hot-section temperature,
     budget) count only where the preset sets them.
     """
-    if session.vehicle_category != preset.vehicle_category:
+    if (session.vehicle_category != preset.vehicle_category
+            or session.component_location != preset.component_location):
         return False
     if not all(math.isclose(getattr(session, f), getattr(preset, f), rel_tol=1e-6)
                for f in _ENVELOPE_FIELDS):
@@ -86,6 +87,7 @@ def build_session_from_widgets(
     design_lifetime_hours: float = 1.0,
     panel_thickness_m: float = 0.002,
     cost_ceiling_usd: float | None = None,
+    component_location: str = "stagnation",
 ) -> SessionSchema:
     """Project the current input widget values into a SessionSchema."""
     options: dict = {}
@@ -105,6 +107,7 @@ def build_session_from_widgets(
         wall_emissivity=float(epsilon),
         design_lifetime_hours=float(design_lifetime_hours),
         panel_thickness_m=float(panel_thickness_m),
+        component_location=str(component_location),
         vehicle_category=str(vehicle_category),
         system_label=str(system_label),
         options=options,
@@ -144,6 +147,7 @@ def session_to_pending_state(session: SessionSchema) -> dict:
         # bound to a mm-formatted number_input; storing metres there
         # would force the user to read 0.0015 instead of 1.5.
         "panel_thickness_mm": float(session.panel_thickness_m) * 1000.0,
+        "component_location": str(session.component_location),
         "system_label":      str(session.system_label),
         # Category override must go through the staging key (the
         # category_override selectbox is bound to a widget key, which
@@ -240,6 +244,8 @@ _INPUT_DEFAULTS: dict = {
     "R_n":                 0.30,
     "peak_g":              9.0,
     "hot_section_temp_K":  1400.0,
+    # Component row of the bar (ui/envelope_bar.py)
+    "component_location":  "stagnation",
     # Default to General mode (no category-specific exclusions or
     # ranking penalties). Users can switch to a specific category to
     # opt into its behaviour, or to Auto for heuristic inference.

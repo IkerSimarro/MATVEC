@@ -68,6 +68,7 @@ def main() -> None:
         vehicle_category=vehicle_category,
         hot_section_temp_K=inputs.get("hot_section_temp_K"),
         cost_ceiling_usd=cost_ceiling_usd,
+        component_location=inputs["component_location"],
     )
     session_result = run_session(session, compile_pdf=False)
     physics = session_result.physics
