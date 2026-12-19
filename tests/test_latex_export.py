@@ -14,9 +14,11 @@ stdlib unittest only. Run: python -m unittest test_latex_export.py -v
 
 import unittest
 
+from core.api import run_session
 from core.physics_engine import run_analysis
 from core.matching_engine import match_materials
 from core.latex_export import generate_tex_source
+from core.presets import CANONICAL_PRESETS
 
 
 def _run(mach, alt_km, mass_kg, R_n, g_load=1.0):
@@ -539,6 +541,48 @@ class TestTransientHeatSection(unittest.TestCase):
             r"\partial T / \partial t = \alpha", tex,
             "The transient section should document the heat equation.",
         )
+
+
+# ---------------------------------------------------------------------------
+# Report typesetting: what the reader sees in the compiled PDF
+# ---------------------------------------------------------------------------
+
+def _preset_tex(key):
+    """The (tex, aux files) pair run_session builds for a canonical preset."""
+    session = CANONICAL_PRESETS[key]
+    result = run_session(session, compile_pdf=False)
+    return generate_tex_source(
+        result.physics, result.match, session.system_label,
+        cost_ceiling_usd=float(
+            session.options.get("cost_ceiling_usd", 1_000_000.0)),
+        design_lifetime_hours=float(session.design_lifetime_hours),
+        panel_thickness_m=float(session.panel_thickness_m),
+    )
+
+
+class TestReportTypesetting(unittest.TestCase):
+    """Checks on the LaTeX source that run without a TeX install."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tex, _aux = _preset_tex("SR-71 Blackbird")
+
+    def test_score_column_is_not_called_a_margin(self):
+        """The last-but-one column is the ranking score. For ceramic
+        composites below Mach 5 it carries a -5 penalty, so calling it a
+        margin made materials that pass every check look like failures."""
+        self.assertNotIn(r"Min.\,Margin", self.tex)
+        self.assertNotIn("min. margin", self.tex)
+        self.assertIn(r"& SM\% & Score & Est.~Cost \\", self.tex)
+        self.assertIn("it is a ranking number, not a margin", self.tex)
+
+    def test_summary_names_the_top_ranked_material(self):
+        """viable[0] is the lightest pass for an aircraft, not the highest
+        score (Ti-6Al-2Sn-4Zr-2Mo scores higher than Ti-5Al-2.5Sn)."""
+        self.assertNotIn("highest-scoring", self.tex)
+        self.assertIn(
+            r"The top-ranked viable material is \textbf{Ti-5Al-2.5Sn}",
+            self.tex)
 
 
 if __name__ == "__main__":

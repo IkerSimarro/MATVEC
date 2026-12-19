@@ -345,9 +345,9 @@ def _sec_executive_summary(physics, match: MatchResult) -> str:
         top = top_candidates[0]
         label = "viable" if match.viable else "marginal"
         top_str = (
-            f" The highest-scoring {label} material is "
+            f" The top-ranked {label} material is "
             f"\\textbf{{{_tex_escape(top.material.name)}}} "
-            f"(min. margin: {top.score:.3f})."
+            f"(Section~\\ref{{sec:materials}} gives the ranking rule)."
         )
     elif match.not_viable:
         top = match.not_viable[0]
@@ -1474,14 +1474,14 @@ def _longtable_candidates(
         col_spec   = r"\begin{longtable}{p{3.0cm}lrrlrrrrr}"
         header_row = (
             r"Material & Cat. & Ceil.\,K & Margin\,K & Th. & "
-            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Min.\,Margin & Est.~Cost \\"
+            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Score & Est.~Cost \\"
         )
         n_cols = 10
     else:
         col_spec   = r"\begin{longtable}{p{3.0cm}lrrlrrrr}"
         header_row = (
             r"Material & Cat. & Ceil.\,K & Margin\,K & Th. & "
-            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Min.\,Margin \\"
+            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Score \\"
         )
         n_cols = 9
 
@@ -1565,6 +1565,15 @@ def _longtable_candidates(
             )
 
     lines.append(r"\end{longtable}")
+    lines.append(
+        r"\textit{Order and score.} Rows are listed lightest first for aircraft "
+        r"and missiles, and by score, smallest first, otherwise; below Mach~5 "
+        r"(except turbines) ceramic-matrix composites go last. \textit{Score} is "
+        r"the smaller of the thermal and structural margin fractions, blended "
+        r"with a specific-strength margin for aircraft and missiles and reduced "
+        r"by 5 for ceramic-matrix composites below Mach~5: it is a ranking "
+        r"number, not a margin."
+    )
     if sm_flag_needed:
         lines.append(
             r"\footnotetext[$\dag$]{Structural model may overstate margin for this "
