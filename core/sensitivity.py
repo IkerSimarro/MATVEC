@@ -51,11 +51,10 @@ Hard rules
 * Deterministic: ``numpy.linspace`` provides a fixed sweep grid,
   no random sampling.
 
-The ``apply_turbine_override`` step is mirrored from
-``core.api.run_session`` so that turbine envelopes (M=0.5/SL with a
-hot-section temperature override) are evaluated against the actual
-metal-face temperature, not the meaningless aerodynamic recovery
-value.
+Each run goes through ``core.api.apply_session_overrides``, the same
+step ``run_session`` uses, so a turbine hot-section temperature or the
+user's own operating temperature and design stress hold in every
+sweep point, as in the main result.
 """
 
 import io
@@ -65,7 +64,7 @@ import numpy as np
 
 from .physics_engine import run_analysis, PhysicsResult
 from .matching_engine import match_materials, MatchResult
-from .api import apply_turbine_override
+from .api import apply_session_overrides
 
 
 # ---------------------------------------------------------------------------
@@ -201,38 +200,18 @@ def _envelope_to_kwargs(envelope):
     }
 
 
-def _maybe_apply_turbine(physics, envelope, vehicle_category):
-    """Mirror the turbine override that ``core.api.run_session``
-    applies at line ~159 — without it, sweep scenarios for the
-    turbine category would re-evaluate against the meaningless
-    aerodynamic T_wall (~300 K at M=0.5/SL) rather than the
-    hot-section metal-face temperature.
-
-    Opt-in: a turbine envelope without ``hot_section_temp_K`` in
-    options gets the default aerodynamic physics, which matches
-    what ``run_session`` would produce for the same envelope.
-    """
-    if vehicle_category != "turbine":
-        return physics
-    options = getattr(envelope, "options", None) or {}
-    hot_K = options.get("hot_section_temp_K")
-    if hot_K is None:
-        return physics
-    return apply_turbine_override(physics, float(hot_K))
-
-
 def _run_pipeline(envelope, vehicle_category, **input_overrides):
     """Run ``run_analysis`` then ``match_materials``, optionally
     overriding one or more envelope inputs.
 
-    Returns ``(physics, match)``. The turbine override is applied
-    in between so the sweep sees the same composite physics that a
-    real ``run_session`` would have produced.
+    Returns ``(physics, match)``. The session's overrides (turbine
+    temperature, own temperature and stress) are applied in between so
+    the sweep sees the same physics a real ``run_session`` would.
     """
     kwargs = _envelope_to_kwargs(envelope)
     kwargs.update(input_overrides)
     physics = run_analysis(**kwargs)
-    physics = _maybe_apply_turbine(physics, envelope, vehicle_category)
+    physics = apply_session_overrides(physics, envelope)
     match   = match_materials(physics, vehicle_category=vehicle_category)
     return physics, match
 

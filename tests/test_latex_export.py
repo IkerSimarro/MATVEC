@@ -570,7 +570,20 @@ class TestTransientHeatSection(unittest.TestCase):
 
 def _preset_tex(key):
     """The (tex, aux files) pair run_session builds for a canonical preset."""
-    session = CANONICAL_PRESETS[key]
+    return _session_tex(CANONICAL_PRESETS[key])
+
+
+def _own_numbers_session():
+    """The SR-71 example with the user's own temperature and stress."""
+    import dataclasses
+    return dataclasses.replace(
+        CANONICAL_PRESETS["SR-71 Blackbird"], operating_temp_K=500.0,
+        design_stress_MPa=220.0, factor_of_safety=1.25,
+        system_label="SR-71 own numbers")
+
+
+def _session_tex(session):
+    """The (tex, aux files) pair run_session builds for a session."""
     result = run_session(session, compile_pdf=False)
     return generate_tex_source(
         result.physics, result.match, session.system_label,
@@ -663,6 +676,62 @@ _COMPILE_PRESETS = (
 
 
 @unittest.skipUnless(_PDFLATEX, "pdflatex not on PATH")
+class TestOwnNumbersInTheReport(unittest.TestCase):
+    """With the user's own temperature and stress the report says so and
+    does not print the flight-condition derivations it did not use."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tex, _aux = _session_tex(_own_numbers_session())
+
+    def test_inputs_table_lists_the_own_numbers(self):
+        self.assertIn(r"Operating Temperature (your input) & 500\,K ($\pm 5\%$) \\", self.tex)
+        self.assertIn(r"Design Stress (your input) & 220.0\,MPa $\times$ 1.25 \\", self.tex)
+
+    def test_thermal_section_uses_the_input(self):
+        self.assertIn("Operating temperature from your own analysis", self.tex)
+        self.assertNotIn("Recovery Temperature Model", self.tex)
+
+    def test_summary_gives_the_input_band(self):
+        self.assertIn(r"uncertainty range 475--525\,K, $\pm5\%$)", self.tex)
+
+    def test_screening_basis_names_the_input(self):
+        self.assertIn("Screening basis: the operating temperature you entered", self.tex)
+        self.assertNotIn("On the two $\\sigma_{\\text{req}}$ values", self.tex)
+
+    def test_methodology_describes_the_inputs_not_the_models(self):
+        self.assertIn(r"\subsection{Thermal Input}", self.tex)
+        self.assertIn(r"\subsection{Structural Input}", self.tex)
+        self.assertNotIn(r"\subsection{Structural Model}", self.tex)
+
+    def test_per_zone_section_says_why_it_is_skipped(self):
+        self.assertIn(r"\label{sec:component_zones}", self.tex)
+        self.assertIn("Per-zone estimates are not computed with your own", self.tex)
+        self.assertNotIn(r"\subsection{Zone 1", self.tex)
+
+    def test_structural_section_uses_the_input(self):
+        self.assertIn("Design stress from your own analysis", self.tex)
+        self.assertIn(r"1.25 \times 220.0", self.tex)
+        self.assertIn(r"275.0\;\text{MPa}", self.tex)
+        self.assertNotIn(r"\textbf{1.\ Inertial Load:}", self.tex)
+
+
+class TestSkinPanelInTheReport(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        import dataclasses
+        cls.tex, _aux = _session_tex(dataclasses.replace(
+            CANONICAL_PRESETS["SR-71 Blackbird"], component_location="panel"))
+
+    def test_screening_basis_names_the_skin_panel(self):
+        self.assertIn("Screening basis: the skin-panel recovery temperature", self.tex)
+
+    def test_per_zone_section_says_why_it_is_skipped(self):
+        self.assertIn("not computed for a skin panel", self.tex)
+        self.assertNotIn(r"\subsection{Zone 1", self.tex)
+
+
 class TestReportCompilesCleanly(unittest.TestCase):
     """pdflatex runs in nonstop mode, so a LaTeX error still gives a PDF,
     just a wrong one. These tests read the log instead of the exit code."""
@@ -671,6 +740,7 @@ class TestReportCompilesCleanly(unittest.TestCase):
     def setUpClass(cls):
         cls.logs = {key: _compile_log(*_preset_tex(key))
                     for key in _COMPILE_PRESETS}
+        cls.logs["own numbers"] = _compile_log(*_session_tex(_own_numbers_session()))
 
     def test_no_latex_errors(self):
         for key, log in self.logs.items():

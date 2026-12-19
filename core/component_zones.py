@@ -199,6 +199,26 @@ CATEGORY_ZONES = {
 # Public API
 # ---------------------------------------------------------------------------
 
+def zones_not_applicable_reason(physics) -> str | None:
+    """Why per-zone estimates are not computed for this run, or None.
+
+    Zone 1 of each aerodynamic category is the leading edge / nose and is
+    anchored on the main result (multipliers of 1), so the zones are only
+    meaningful when the main result is an aerodynamic stagnation-point
+    run with MATVEC's own load model. A turbine hot-section run keeps its
+    blade zones.
+    """
+    th, st = physics.thermal, physics.structural
+    if th.thermal_source == "user_input" or st.stress_source == "user_input":
+        return ("Per-zone estimates are not computed with your own temperature "
+                "or design stress: those numbers already describe one part.")
+    if th.thermal_source == "aerodynamic" and th.component_location == "panel":
+        return ("Per-zone estimates scale down from the leading edge, so they "
+                "are not computed for a skin panel. Set the component location "
+                "to stagnation point to see them.")
+    return None
+
+
 def evaluate_zones(physics, vehicle_category):
     """Run match_materials against each zone of the given vehicle category.
 

@@ -239,6 +239,12 @@ class StructuralResults:
     sigma_thermal_ref_MPa: float
     sigma_tensile_required_MPa: float
     characteristic_length_m: float
+    # "model": sigma_combined_MPa comes from the load model above.
+    # "user_input": it is factor_of_safety x design_stress_MPa from the
+    # user's own load analysis, and no thermal stress is added per material.
+    stress_source: str = "model"
+    design_stress_MPa: float | None = None
+    factor_of_safety: float = STRUCTURAL_SAFETY_FACTOR
 
 
 @dataclass

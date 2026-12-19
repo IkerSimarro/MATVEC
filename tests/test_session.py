@@ -367,6 +367,51 @@ class TestComponentLocationRoundTrip(unittest.TestCase):
         with self.assertRaises(ValueError):
             dict_to_session(d)
 
+
+class TestOwnNumbersRoundTrip(unittest.TestCase):
+    """Optional numbers from the user's own analysis: an operating
+    temperature (with a band) and a design stress (with a factor of
+    safety). Older session JSONs without them load with none set."""
+
+    def test_defaults(self):
+        s = _minimal_session()
+        self.assertIsNone(s.operating_temp_K)
+        self.assertEqual(s.operating_temp_band_pct, 5.0)
+        self.assertIsNone(s.design_stress_MPa)
+        self.assertEqual(s.factor_of_safety, 1.5)
+
+    def test_round_trip(self):
+        from dataclasses import replace
+        s = replace(_minimal_session(), operating_temp_K=500.0,
+                    operating_temp_band_pct=0.0, design_stress_MPa=220.0,
+                    factor_of_safety=1.25)
+        back = json_to_session(session_to_json(s))
+        self.assertEqual(back.operating_temp_K, 500.0)
+        self.assertEqual(back.operating_temp_band_pct, 0.0)
+        self.assertEqual(back.design_stress_MPa, 220.0)
+        self.assertEqual(back.factor_of_safety, 1.25)
+
+    def test_missing_fields_load_as_unset(self):
+        d = session_to_dict(_minimal_session())
+        for key in ("operating_temp_K", "operating_temp_band_pct",
+                    "design_stress_MPa", "factor_of_safety"):
+            del d[key]
+        s = dict_to_session(d)
+        self.assertIsNone(s.operating_temp_K)
+        self.assertIsNone(s.design_stress_MPa)
+
+    def test_out_of_range_values_are_rejected(self):
+        for key, value in (("operating_temp_K", 0.0),
+                           ("operating_temp_band_pct", -1.0),
+                           ("operating_temp_band_pct", 60.0),
+                           ("design_stress_MPa", -5.0),
+                           ("factor_of_safety", 0.9)):
+            with self.subTest(key=key, value=value):
+                d = session_to_dict(_minimal_session())
+                d[key] = value
+                with self.assertRaises(ValueError):
+                    dict_to_session(d)
+
 class TestPresetParity(unittest.TestCase):
     """Every bundled presets/*.json file must (a) parse cleanly via
     json_to_session, and (b) have a matching (vehicle_category, mach)

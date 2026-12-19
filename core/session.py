@@ -115,6 +115,20 @@ class SessionSchema:
     # temperature below Mach 5; see physics_engine.recovery_factor.
     component_location: str = "stagnation"
 
+    # ---- Your own numbers (optional) ----
+    # From the user's own thermal or load analysis. When set, they replace
+    # MATVEC's flight-condition models (core/api.py apply_own_numbers).
+    # Operating temperature of the part [K], screened over a band of
+    # +/- operating_temp_band_pct.
+    operating_temp_K: float | None = None
+    operating_temp_band_pct: float = 5.0
+    # Design (limit) stress [MPa]; every material must carry
+    # factor_of_safety x design_stress_MPa at temperature. It replaces the
+    # inertial, dynamic-pressure and thermal-stress model, so a thermal
+    # stress belongs in it if the part is restrained.
+    design_stress_MPa: float | None = None
+    factor_of_safety: float = 1.5
+
     # ---- Metadata ----
     vehicle_category: str = "general"
     system_label: str = "Custom Analysis"
@@ -189,6 +203,8 @@ def dict_to_session(d: dict) -> SessionSchema:
             # Transient heat solver inputs:
             "panel_thickness_m", "flight_profile",
             "component_location",
+            "operating_temp_K", "operating_temp_band_pct",
+            "design_stress_MPa", "factor_of_safety",
         }
     )
     payload = {k: v for k, v in d.items() if k in known_fields}
@@ -229,6 +245,8 @@ def dict_to_session(d: dict) -> SessionSchema:
             f"{COMPONENT_LOCATIONS}, got {component_location!r}"
         )
 
+    own = _own_numbers(payload)
+
     return SessionSchema(
         **numeric,
         vehicle_category=str(payload["vehicle_category"]),
@@ -245,9 +263,39 @@ def dict_to_session(d: dict) -> SessionSchema:
         ),
         flight_profile=coerced_profile,
         component_location=component_location,
+        **own,
         options=dict(options),
         matvec_version=str(payload.get("matvec_version", MATVEC_VERSION)),
     )
+
+
+def _optional_float(payload: dict, key: str) -> float | None:
+    value = payload.get(key)
+    return None if value is None else float(value)
+
+
+def _own_numbers(payload: dict) -> dict:
+    """The optional own-number fields, coerced and range-checked."""
+    own = {
+        "operating_temp_K": _optional_float(payload, "operating_temp_K"),
+        "operating_temp_band_pct": float(payload.get("operating_temp_band_pct", 5.0)),
+        "design_stress_MPa": _optional_float(payload, "design_stress_MPa"),
+        "factor_of_safety": float(payload.get("factor_of_safety", 1.5)),
+    }
+    checks = (
+        (own["operating_temp_K"] is None or own["operating_temp_K"] > 0.0,
+         "operating_temp_K must be above 0 K"),
+        (0.0 <= own["operating_temp_band_pct"] <= 50.0,
+         "operating_temp_band_pct must be between 0 and 50"),
+        (own["design_stress_MPa"] is None or own["design_stress_MPa"] > 0.0,
+         "design_stress_MPa must be above 0"),
+        (own["factor_of_safety"] >= 1.0,
+         "factor_of_safety must be at least 1.0"),
+    )
+    for ok, message in checks:
+        if not ok:
+            raise ValueError(f"SessionSchema: {message}")
+    return own
 
 
 def session_to_json(session: SessionSchema) -> str:

@@ -220,9 +220,13 @@ def _structural_status(
     T_ambient_K: float,
     sigma_combined_MPa: float,
     vehicle_category: str = "general",
+    add_thermal_stress: bool = True,
 ) -> tuple:
     """
     Returns (status, strength_MPa, sigma_req_material_MPa, margin_fraction, notes).
+
+    add_thermal_stress=False (the user entered their own design stress):
+    sigma_req_material = sigma_combined_MPa, with no thermal term.
 
     Uses material-specific E and alpha (from the MaterialEntry) to compute the
     thermal stress component for most materials. Exception: polymer matrix composites
@@ -255,7 +259,9 @@ def _structural_status(
     delta_T = max(0.0, T_wall_K - T_ambient_K)
     E_mpa = material.youngs_modulus_GPa * 1000.0
 
-    if material.category == "composite_polymer":
+    if not add_thermal_stress:
+        sigma_thermal_material = 0.0
+    elif material.category == "composite_polymer":
         # Use reference steel constants: unidirectional-fiber CTE gives unrealistically
         # low thermal stress for real laminates (biaxial loading, matrix cracking).
         sigma_thermal_material = THERMAL_RELIEF_FACTOR * E_REF_MPA * ALPHA_REF * delta_T
@@ -363,7 +369,8 @@ def _evaluate_material(
         s_notes: list = []
     else:
         s_status, strength, sigma_req_mat, s_margin, s_notes = _structural_status(
-            material, T_eval, T_ambient, sigma_combined, vehicle_category
+            material, T_eval, T_ambient, sigma_combined, vehicle_category,
+            add_thermal_stress=physics.structural.stress_source == "model",
         )
 
     # ----- Transient-heat stage -----
@@ -384,6 +391,8 @@ def _evaluate_material(
     _has_profile = bool(flight_profile)
     transient_triggered = (
         not _skip_transient
+        # A temperature the user entered is already the part's temperature.
+        and physics.thermal.thermal_source == "aerodynamic"
         and evaluation_mode == "direct"
         and material.category != "tps"
         and (flight_duration < TRANSIENT_DURATION_THRESHOLD_S or _has_profile)

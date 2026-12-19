@@ -12,6 +12,7 @@ import unittest
 from core.physics_engine import run_analysis
 from core.matching_engine import match_materials, MatchResult
 from core.component_zones import (
+    zones_not_applicable_reason,
     CATEGORY_ZONES,
     ComponentZone,
     ZoneMatchResult,
@@ -247,6 +248,32 @@ class TestEvaluateZones(unittest.TestCase):
             results[i_disk].sigma_req_zone_MPa,
             results[i_blade].sigma_req_zone_MPa,
         )
+
+
+
+class TestWhenZonesApply(unittest.TestCase):
+    """Zone 1 is the leading edge / nose and is anchored on the main
+    result, so zones only make sense for an aerodynamic stagnation-point
+    run with MATVEC's own load model."""
+
+    def test_stagnation_point_run_has_zones(self):
+        self.assertIsNone(zones_not_applicable_reason(_physics(3.2, 25.0, 30600.0, 0.15)))
+
+    def test_skin_panel_has_no_zones(self):
+        physics = run_analysis(3.2, 25.0, 30600.0, 0.15, component_location="panel")
+        self.assertIn("skin panel", zones_not_applicable_reason(physics))
+
+    def test_own_numbers_have_no_zones(self):
+        from core.api import apply_design_stress, apply_operating_temperature
+        hot = apply_operating_temperature(_physics(3.2, 25.0, 30600.0, 0.15), 500.0)
+        self.assertIn("your own", zones_not_applicable_reason(hot))
+        loaded = apply_design_stress(_physics(3.2, 25.0, 30600.0, 0.15), 200.0)
+        self.assertIn("your own", zones_not_applicable_reason(loaded))
+
+    def test_turbine_override_keeps_its_zones(self):
+        from core.api import apply_turbine_override
+        physics = apply_turbine_override(_physics(0.5, 0.0, 50.0, 0.005), 1400.0)
+        self.assertIsNone(zones_not_applicable_reason(physics))
 
 
 if __name__ == "__main__":
