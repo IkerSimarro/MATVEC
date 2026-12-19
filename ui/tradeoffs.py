@@ -145,9 +145,11 @@ def show_pareto(pareto) -> None:
         st.write("Fewer than three passing materials, so there is no trade-off to show.")
         return
     st.caption(
-        "Passing materials that no other passing material beats on every "
-        "objective at once. Each column is a penalty: lower is better, "
-        "0 means the need is fully met."
+        "Viable and marginal materials, compared at the nominal wall "
+        "temperature: a material is on the front when no other one beats it "
+        "on every objective at once, so a viable material can drop off behind "
+        "a lighter or cheaper marginal one. Each column is a penalty: lower "
+        "is better, 0 means the need is fully met."
     )
     _show_front(pareto, under_heat_shield=False)
     if pareto.pareto_front_substrate:

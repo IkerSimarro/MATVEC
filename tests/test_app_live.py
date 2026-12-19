@@ -446,6 +446,15 @@ class TestPageLayout(unittest.TestCase):
             "Smaller of thermal margin ÷ wall temperature and strength margin"
             in c.value for c in at.caption))
 
+    def test_pareto_caption_says_what_is_compared(self):
+        """The front compares viable and marginal materials at the nominal
+        wall temperature, so for the SR-71 Ti-6Al-4V (marginal) beats both
+        viable titanium alloys. The caption has to say so."""
+        captions = [c.value for c in _run_default().caption]
+        self.assertTrue(any(
+            "Viable and marginal materials, compared at the nominal wall "
+            "temperature" in c for c in captions))
+
     def test_tradeoffs_tab_has_property_cross_check(self):
         at = _run_default()
         labels = [e.label for e in at.expander]
