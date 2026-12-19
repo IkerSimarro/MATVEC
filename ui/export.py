@@ -1,4 +1,4 @@
-"""Report export: PDF and LaTeX download buttons."""
+"""Export: PDF and LaTeX report, and the verification matrix as CSV."""
 
 import datetime
 
@@ -6,6 +6,7 @@ import streamlit as st
 
 from core.latex_export import generate_report, generate_tex_source
 from core.sensitivity import SensitivityResult
+from core.verification_matrix import verification_csv
 
 from ui.formatting import make_slug
 
@@ -92,3 +93,25 @@ def show_export(
                 mime="text/plain",
                 key="dl_tex",
             )
+
+    _show_verification_matrix(match_result, design_lifetime_hours, slug, ts)
+
+
+def _show_verification_matrix(match_result, design_lifetime_hours: float,
+                              slug: str, ts: str) -> None:
+    st.subheader("Verification matrix")
+    st.caption("One row per material and requirement (temperature limit, "
+               "strength at temperature, creep rupture, density limit): the "
+               "criterion, the required and actual values, the margin, the "
+               "result and the data source. Method: analysis at screening "
+               "level, not qualification by test.")
+    st.download_button(
+        label="Download verification matrix (CSV)",
+        data=verification_csv(
+            match_result, design_lifetime_hours=design_lifetime_hours,
+        ).encode("utf-8"),
+        file_name=f"matvec_{slug}_{ts}_verification.csv",
+        mime="text/csv",
+        key="dl_verification_csv",
+        icon=":material/table_view:",
+    )

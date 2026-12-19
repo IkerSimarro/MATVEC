@@ -547,6 +547,13 @@ class TestPageLayout(unittest.TestCase):
         self.assertIn("Build PDF report", labels)
         self.assertIn("Build LaTeX source", labels)
 
+    def test_export_tab_offers_the_verification_matrix(self):
+        at = _run_default()
+        buttons = at.get("download_button")
+        labels = [b.proto.label for b in buttons]
+        self.assertIn("Download verification matrix (CSV)", labels)
+        self.assertIn("One row per material and requirement", _page_text(at))
+
     def test_fuel_and_infrared_cards_removed(self):
         text = _page_text(_run_default())
         for gone in ("Kerosene", "Radiated Power", "Peak wavelength", "Kinetic Energy"):

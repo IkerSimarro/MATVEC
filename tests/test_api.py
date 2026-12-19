@@ -209,6 +209,28 @@ class TestCliSubprocess(unittest.TestCase):
                 pass
 
 
+    def test_run_writes_the_verification_matrix(self):
+        """--verification-csv writes the matrix whether or not pdflatex
+        is installed (it is written before the PDF step)."""
+        import csv
+        import tempfile
+        from core.verification_matrix import COLUMNS
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            json_path = tmp / "sr71.json"
+            json_path.write_text(
+                session_to_json(CANONICAL_PRESETS["SR-71 Blackbird"]), encoding="utf-8")
+            csv_path = tmp / "sr71_verification.csv"
+            proc = self._run_cli(
+                "run", str(json_path), "--out", str(tmp / "sr71.pdf"),
+                "--verification-csv", str(csv_path), timeout=300)
+            self.assertTrue(csv_path.is_file(), proc.stderr)
+            with csv_path.open(encoding="utf-8") as f:
+                rows = list(csv.DictReader(f))
+            self.assertEqual(list(rows[0]), COLUMNS)
+            self.assertGreater(len(rows), 50)
+
+
 # ---------------------------------------------------------------------------
 # Streamlit-free invariants
 # ---------------------------------------------------------------------------

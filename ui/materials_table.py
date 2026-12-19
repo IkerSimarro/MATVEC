@@ -248,8 +248,9 @@ _COLUMN_CONFIG = {
         "σ req (MPa)", help="Mechanical stress plus this material's thermal stress."),
     "Strength margin (%)": st.column_config.NumberColumn(
         "σ margin (%)", format="%+d",
-        help=f"Strength at temperature over required stress, minus 1. "
-             f"Shown capped at {STRENGTH_MARGIN_CAP_PCT:.0f} %."),
+        help=f"Margin of safety, MS = σ at T / σ req − 1, in per cent; "
+             f"pass needs MS ≥ 0.20 (20 %). Shown capped at "
+             f"{STRENGTH_MARGIN_CAP_PCT:.0f} %."),
     "Status": st.column_config.TextColumn(width=100),
     "Family": st.column_config.TextColumn(width=130),
     "Creep": st.column_config.TextColumn(

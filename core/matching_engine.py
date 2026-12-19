@@ -104,6 +104,10 @@ class MaterialCandidate:
     evaluation_mode: str = "direct"    # "direct" (T_wall) or "substrate" (T_soak under ablative coating)
     deprioritised: bool = False        # True when a ranking penalty applies (CMCs below Mach 5);
                                        # such candidates are listed after all others in their list
+    # ---- Temperatures the checks used ----
+    T_checked_K: float = math.nan      # nominal: T_wall, soak (substructure) or transient back face
+    T_checked_max_K: float = math.nan  # worst case the thermal check must clear (top of the band;
+                                       # equal to T_checked_K where no band applies)
     # ---- Part mass for the load case (core/mass_index.py) ----
     mass_index: float = math.nan       # Ashby index at the checked strength; lower = lighter part
     relative_mass: float | None = None # mass_index / the first-ranked part's; None when not viable
@@ -159,6 +163,7 @@ class MatchResult:
     warnings: list                     # physics.warnings + matching-level warnings
     tps_coatings: list = field(default_factory=list)
     load_case: str = DEFAULT_LOAD_CASE  # Ashby index that ranked viable/marginal (core/mass_index.py)
+    density_limit_kgm3: float | None = None  # category density limit applied (None = no limit)
     # tps_coatings: MaterialCandidate — non-load-bearing TPS/ablators surfaced as a paired
     # "Required Coating Layer" recommendation when ablative-unlock is active.
     # NEVER ranked against metals on structural margin — sorted by thermal
@@ -561,6 +566,8 @@ def _evaluate_material(
         notes=all_notes,
         evaluation_mode=evaluation_mode,
         deprioritised=deprioritised,
+        T_checked_K=T_eval,
+        T_checked_max_K=T_eval_max,
         creep_status=creep_status,
         creep_rupture_stress_MPa=creep_rupture,
         creep_margin_fraction=creep_margin,
@@ -934,4 +941,5 @@ def match_materials(
         warnings=warnings,
         tps_coatings=tps_coatings,
         load_case=load_case,
+        density_limit_kgm3=max_rho,
     )

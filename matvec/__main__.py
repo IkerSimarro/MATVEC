@@ -3,6 +3,8 @@ MATVEC CLI — headless entry point.
 
 Usage:
     python -m matvec run envelope.json --out report.pdf
+    python -m matvec run envelope.json --out report.pdf \\
+                          --verification-csv matrix.csv
     python -m matvec run --mach 3.2 --alt 25 --mass 30600 --rn 0.15 \\
                           --g 2.5 --category aircraft --out report.pdf
     python -m matvec validate --out-dir reports/
@@ -37,6 +39,7 @@ from core.api import run_session
 from core.presets import CANONICAL_PRESETS
 from core.sensitivity import SensitivitySpec, run_sensitivity
 from core.session import SessionSchema, json_to_session
+from core.verification_matrix import verification_csv
 
 
 # ---------------------------------------------------------------------------
@@ -204,6 +207,15 @@ def cmd_run(ns) -> int:
         )
 
     result = run_session(session, sensitivity=sensitivity)
+
+    if ns.verification_csv:
+        csv_path = Path(ns.verification_csv)
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        csv_path.write_text(
+            verification_csv(result.match,
+                             design_lifetime_hours=float(session.design_lifetime_hours)),
+            encoding="utf-8")
+        print(f"  Verification matrix written to: {csv_path}", file=sys.stderr)
 
     if result.pdf_bytes is None:
         print(
@@ -656,6 +668,12 @@ def _build_parser() -> argparse.ArgumentParser:
     p_run.add_argument(
         "--tex-on-fail", action="store_true",
         help="If pdflatex fails, write the .tex source alongside --out.",
+    )
+    p_run.add_argument(
+        "--verification-csv", dest="verification_csv", default=None,
+        metavar="PATH",
+        help="Also write the verification matrix (one row per material "
+             "and requirement) as CSV. Written even if pdflatex fails.",
     )
 
     # ---- run: sensitivity-sweep options ----
