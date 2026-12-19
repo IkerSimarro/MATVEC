@@ -299,6 +299,14 @@ class TestPageLayout(unittest.TestCase):
         at.pills(key="bundled_example_select").set_value("Concorde").run()
         self.assertEqual(at.title[0].value, "Concorde")
 
+    def test_no_material_survives_message(self):
+        """A turbine hot section at 2,500 K leaves no viable or marginal
+        material, and the page says so."""
+        at = _run_custom(category_override="turbine", hot_section_temp_K=2500.0)
+        self.assertEqual(list(at.exception), [])
+        self.assertTrue(any("No material survives this envelope" in e.value
+                            for e in at.error))
+
     def test_kmh_mode_shows_speed_box(self):
         """Speed in km/h: the bar shows a Speed box, the summary line
         the Mach it converts to, and the results use that Mach."""
