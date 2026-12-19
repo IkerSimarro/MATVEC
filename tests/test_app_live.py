@@ -178,6 +178,9 @@ class TestBundledExampleLoadingLive(unittest.TestCase):
                     label,
                     "_last_bundled_loaded marker did not advance after load",
                 )
+                # Freshly loaded, the inputs match the file exactly, so the
+                # title must not say "(edited)".
+                self.assertEqual(at.title[0].value, label)
 
     def test_system_label_propagates_for_sr71(self):
         """Loading the SR-71 bundled preset should set system_label
@@ -279,6 +282,23 @@ class TestPageLayout(unittest.TestCase):
                             for m in at.markdown))
         self.assertTrue(any("Lockheed SR-71" in c.value for c in at.caption))
 
+    def test_title_says_edited_once_an_input_changes(self):
+        """The title must not claim the example's name for other values."""
+        at = _run_default()
+        at.number_input(key="mach").set_value(3.0).run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(at.title[0].value, "SR-71 Blackbird (edited)")
+        at.number_input(key="mach").set_value(3.2).run()
+        self.assertEqual(at.title[0].value, "SR-71 Blackbird")
+
+    def test_custom_chip_drops_the_example_name(self):
+        at = _run_default()
+        at.pills(key="bundled_example_select").set_value(BUNDLED_PLACEHOLDER).run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(at.title[0].value, "Custom envelope")
+        at.pills(key="bundled_example_select").set_value("Concorde").run()
+        self.assertEqual(at.title[0].value, "Concorde")
+
     def test_kmh_mode_shows_speed_box(self):
         """Speed in km/h: the bar shows a Speed box, the summary line
         the Mach it converts to, and the results use that Mach."""
@@ -302,6 +322,7 @@ class TestPageLayout(unittest.TestCase):
         self.assertEqual(list(at.exception), [])
         self.assertEqual(round(_safe_get(at.session_state, "speed_kmh")), 3438)
         self.assertIn("= Mach 3.20", _page_text(at))
+        self.assertEqual(at.title[0].value, "SR-71 Blackbird")  # not "(edited)"
         temperature = next(m for m in at.metric
                            if m.label == "Nose / leading-edge temperature")
         self.assertEqual(temperature.value, "607 K")
