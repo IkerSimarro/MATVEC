@@ -100,7 +100,7 @@ def main() -> None:
         show_physics(physics)
         show_equations()
     with tab_zones:
-        show_component_zones(physics, vehicle_category)
+        show_component_zones(physics, vehicle_category, result.load_case)
     with tab_tradeoffs:
         show_pareto(session_result.pareto)
         show_sensitivity(sensitivity)

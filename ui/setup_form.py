@@ -16,30 +16,28 @@ VEHICLE_CATEGORIES = {
 }
 
 # What each category changes in the screen (core/matching_engine.py:
-# _CATEGORY_EXCLUSIONS, MAX_DENSITY_KGM3, the ranking rule, the
-# heat-shield rule and the turbine strength factor).
+# _CATEGORY_EXCLUSIONS, MAX_DENSITY_KGM3, the heat-shield rule and the
+# turbine strength factor). The ranking no longer depends on the category:
+# it is part mass for the load case.
 CATEGORY_NOTES = {
     "general": (
-        "General mode: no exclusions or density limit; smallest adequate "
-        "margin listed first."
+        "General mode: no exclusions or density limit."
     ),
     "aircraft": (
         "Aircraft mode: refractory metals and UHTCs excluded, polymer "
-        "composites too from Mach 2; density limit 5,000 kg/m³; lightest "
-        "material listed first."
+        "composites too from Mach 2; density limit 5,000 kg/m³."
     ),
     "hypersonic_aircraft": (
         "Hypersonic aircraft mode: heat-shield materials always listed; "
-        "density limit 8,500 kg/m³; lightest material listed first."
+        "density limit 8,500 kg/m³."
     ),
     "reentry": (
         "Re-entry mode: heat-shield materials always listed, and metals "
-        "re-checked as structure under the shield; smallest adequate "
-        "margin listed first."
+        "re-checked as structure under the shield."
     ),
     "hypersonic_missile": (
         "Missile mode: polymer composites excluded; density limit "
-        "8,500 kg/m³; lightest material listed first."
+        "8,500 kg/m³."
     ),
     "turbine": (
         "Turbine mode: wall temperature is the hot-section input, not "

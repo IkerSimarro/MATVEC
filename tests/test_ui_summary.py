@@ -133,7 +133,7 @@ class TestTopCandidateSentence(unittest.TestCase):
         first = r.viable[0]
         text = top_candidate_sentence(r, "aircraft")
         self.assertIn(first.material.name, text)
-        self.assertIn("lightest first", text)
+        self.assertIn("lightest strength-limited panel first", text)
         self.assertIn(f"{first.thermal_margin_K:+.0f} K", text)
 
     def test_none_when_nothing_viable_or_marginal(self):

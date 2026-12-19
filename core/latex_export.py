@@ -25,6 +25,7 @@ from .matching_engine import (
     _ABLATIVE_SUBSTRATE_T_FLOOR_K,
 )
 from .materials_db import MATERIALS_DB
+from .mass_index import DEFAULT_LOAD_CASE, LOAD_CASES
 from .pareto import compute_pareto, generate_pareto_chart_b64
 from .surrogate import find_nearest_candidates, get_model_version
 
@@ -230,6 +231,10 @@ _CITE_KEYWORDS = [
 ]
 
 _ALL_BIBITEMS = {
+    "ashby2011":
+        r"\bibitem{ashby2011} Ashby, M.F.\ (2011). "
+        r"\textit{Materials Selection in Mechanical Design}, 4th ed. "
+        r"Butterworth-Heinemann. Ch.~5, material indices.",
     "sutton1971":
         r"\bibitem{sutton1971} Sutton, K.\ \& Graves, R.A.\ (1971). "
         r"\textit{A General Stagnation-Point Convective Heating Equation for Arbitrary Gas Mixtures}. "
@@ -280,7 +285,7 @@ _ALL_BIBITEMS = {
         r"\textit{Material Property Data}. Available: matweb.com.",
 }
 
-_ALWAYS_CITE = {"sutton1971", "tauber1989", "icao7488", "milhdbk5", "far25",
+_ALWAYS_CITE = {"ashby2011", "sutton1971", "tauber1989", "icao7488", "milhdbk5", "far25",
                 "asmhandbook", "cedillos2016", "fahrenholtz2017"}
 
 
@@ -397,6 +402,7 @@ def _sec_input_parameters(
     *,
     design_lifetime_hours: float | None = None,
     panel_thickness_m: float | None = None,
+    load_case: str = DEFAULT_LOAD_CASE,
 ) -> str:
     th = physics.thermal
     vel_kmh = th.velocity_ms * 3.6
@@ -413,6 +419,7 @@ def _sec_input_parameters(
         ("Cruise Altitude",             f"{physics.cruise_altitude_km:.1f}\\,km"),
         ("Vehicle Mass",                f"{physics.vehicle_mass_kg:,.0f}\\,kg"),
         ("Component Location",          _LOCATION_TEX[th.component_location].capitalize()),
+        ("Load Case",                   _tex_escape(LOAD_CASES[load_case][0])),
         ("Leading Edge Radius",          f"{physics.nose_radius_m:.3f}\\,m"),
         ("Peak G-load",                 f"{physics.peak_g_load:.1f}\\,g"),
         ("Characteristic Length",       f"{physics.characteristic_length_m:.1f}\\,m"),
@@ -516,6 +523,20 @@ def _plasma_sheath_display(th) -> str:
 
 
 _LOCATION_TEX = {"stagnation": "stagnation point", "panel": "skin panel"}
+
+# Load case -> the part and its Ashby mass index (core/mass_index.py).
+_LOAD_CASE_TEX = {
+    "panel_bending":   r"strength-limited panel in bending, $\rho/\sigma^{1/2}$",
+    "tension":         r"tension member, $\rho/\sigma$",
+    "panel_stiffness": r"stiffness-limited panel in bending, $\rho/E^{1/3}$",
+}
+
+
+def _rel_mass_cell(c) -> str:
+    """Relative part mass, or an en dash when there is none."""
+    if c.relative_mass is None or not math.isfinite(c.relative_mass):
+        return "--"
+    return f"{c.relative_mass:.2f}"
 
 
 def _band_text(th) -> str:
@@ -1246,6 +1267,7 @@ def _sec_materials(
             len(match.viable),
             vehicle_mass_kg=float(getattr(physics, "vehicle_mass_kg", 0.0)),
             cost_ceiling_usd=float(cost_ceiling_usd or 0.0),
+            load_case=match.load_case,
         )
 
     if match.tps_coatings:
@@ -1456,7 +1478,7 @@ def _sec_component_zones(physics, match: MatchResult) -> str:
             "",
             _tex_escape(reason),
         ])
-    zone_results = evaluate_zones(physics, match.vehicle_category)
+    zone_results = evaluate_zones(physics, match.vehicle_category, match.load_case)
     if not zone_results:
         return ""  # unknown category — silently omit the section
 
@@ -1568,8 +1590,13 @@ def _longtable_candidates(
     n_viable: int,
     vehicle_mass_kg: float = 0.0,
     cost_ceiling_usd: float = 0.0,
+    load_case: str = DEFAULT_LOAD_CASE,
 ) -> list:
     """Render the viable+marginal materials longtable.
+
+    Rows arrive in the engine's order (lightest part first for
+    ``load_case``); the Rel. mass column is each part's mass against the
+    first-ranked one (``MaterialCandidate.relative_mass``).
 
     The optional ``vehicle_mass_kg`` enables the "Est. material cost" column
     (Cost-Axis-on-Pareto-Front feature): per-row cost = ``cost_usd_per_kg
@@ -1589,14 +1616,14 @@ def _longtable_candidates(
         col_spec   = r"\begin{longtable}{p{2.5cm}lrrlrrrrr}"
         header_row = (
             r"Material & Cat. & Ceil.\,K & Margin\,K & Th. & "
-            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Score & Est.~Cost \\"
+            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Rel.~mass & Est.~Cost \\"
         )
         n_cols = 10
     else:
         col_spec   = r"\begin{longtable}{p{2.5cm}lrrlrrrr}"
         header_row = (
             r"Material & Cat. & Ceil.\,K & Margin\,K & Th. & "
-            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Score \\"
+            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Rel.~mass \\"
         )
         n_cols = 9
 
@@ -1666,7 +1693,7 @@ def _longtable_candidates(
                 f"{c.strength_at_T_wall_MPa:.0f} & "
                 f"{c.sigma_req_material_MPa:.0f} & "
                 f"{sm_str} & "
-                f"{c.score:.3f} & "
+                f"{_rel_mass_cell(c)} & "
                 f"{cost_cell} \\\\"
             )
         else:
@@ -1679,19 +1706,20 @@ def _longtable_candidates(
                 f"{c.strength_at_T_wall_MPa:.0f} & "
                 f"{c.sigma_req_material_MPa:.0f} & "
                 f"{sm_str} & "
-                f"{c.score:.3f} \\\\"
+                f"{_rel_mass_cell(c)} \\\\"
             )
 
     lines.append(r"\end{longtable}")
     # Notes sit under the table (\footnotetext takes a number, not a symbol).
     lines.append(
-        r"\textit{Order and score.} Rows are listed lightest first for aircraft "
-        r"and missiles, and by score, smallest first, otherwise; below Mach~5 "
-        r"(except turbines) ceramic-matrix composites go last. \textit{Score} is "
-        r"the smaller of the thermal and structural margin fractions, blended "
-        r"with a specific-strength margin for aircraft and missiles and reduced "
-        r"by 5 for ceramic-matrix composites below Mach~5: it is a ranking "
-        r"number, not a margin."
+        r"\textit{Order and relative mass.} Rows are listed lightest part "
+        r"first for the load case (" + _LOAD_CASE_TEX[load_case] + r"; "
+        r"\cite{ashby2011}); below Mach~5 (except turbines) ceramic-matrix "
+        r"composites go last. \textit{Rel.~mass} is the part's mass against "
+        r"the first row, for the same shape and load, using the strength at "
+        r"the checked temperature and the room-temperature modulus. It ranks "
+        r"parts; it does not size them (buckling and minimum gauge are not "
+        r"included)."
     )
     if sm_flag_needed:
         lines += [
@@ -2487,6 +2515,7 @@ def generate_tex_source(
             physics, match.vehicle_category,
             design_lifetime_hours=design_lifetime_hours,
             panel_thickness_m=panel_thickness_m,
+            load_case=match.load_case,
         ),
         _sec_atmospheric(physics),
         _sec_thermal(physics),

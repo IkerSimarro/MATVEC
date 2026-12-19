@@ -37,6 +37,7 @@ import warnings
 from dataclasses import dataclass, field, asdict
 
 from core import MATVEC_VERSION
+from core.mass_index import DEFAULT_LOAD_CASE, LOAD_CASES
 from core.physics_engine import COMPONENT_LOCATIONS
 
 
@@ -114,6 +115,10 @@ class SessionSchema:
     # turbulent boundary layer, recovery factor 0.89). Sets the wall
     # temperature below Mach 5; see physics_engine.recovery_factor.
     component_location: str = "stagnation"
+    # How the part is loaded, for the mass ranking: "panel_bending"
+    # (strength-limited panel, rho/sigma^1/2), "tension" (rho/sigma) or
+    # "panel_stiffness" (rho/E^1/3). See core/mass_index.py.
+    load_case: str = DEFAULT_LOAD_CASE
 
     # ---- Your own numbers (optional) ----
     # From the user's own thermal or load analysis. When set, they replace
@@ -202,7 +207,7 @@ def dict_to_session(d: dict) -> SessionSchema:
             "design_lifetime_hours",
             # Transient heat solver inputs:
             "panel_thickness_m", "flight_profile",
-            "component_location",
+            "component_location", "load_case",
             "operating_temp_K", "operating_temp_band_pct",
             "design_stress_MPa", "factor_of_safety",
         }
@@ -245,6 +250,13 @@ def dict_to_session(d: dict) -> SessionSchema:
             f"{COMPONENT_LOCATIONS}, got {component_location!r}"
         )
 
+    load_case = str(payload.get("load_case", DEFAULT_LOAD_CASE))
+    if load_case not in LOAD_CASES:
+        raise ValueError(
+            f"SessionSchema 'load_case' must be one of "
+            f"{tuple(LOAD_CASES)}, got {load_case!r}"
+        )
+
     own = _own_numbers(payload)
 
     return SessionSchema(
@@ -263,6 +275,7 @@ def dict_to_session(d: dict) -> SessionSchema:
         ),
         flight_profile=coerced_profile,
         component_location=component_location,
+        load_case=load_case,
         **own,
         options=dict(options),
         matvec_version=str(payload.get("matvec_version", MATVEC_VERSION)),

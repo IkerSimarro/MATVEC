@@ -57,6 +57,7 @@ import dataclasses
 from dataclasses import dataclass
 
 from .matching_engine import match_materials, MatchResult
+from .mass_index import DEFAULT_LOAD_CASE
 
 
 @dataclass(frozen=True)
@@ -219,7 +220,7 @@ def zones_not_applicable_reason(physics) -> str | None:
     return None
 
 
-def evaluate_zones(physics, vehicle_category):
+def evaluate_zones(physics, vehicle_category, load_case=DEFAULT_LOAD_CASE):
     """Run match_materials against each zone of the given vehicle category.
 
     Parameters
@@ -228,6 +229,9 @@ def evaluate_zones(physics, vehicle_category):
         The whole-vehicle physics result (the existing pipeline output).
     vehicle_category : str
         One of the keys in CATEGORY_ZONES. Unknown categories return [].
+    load_case : str, default "panel_bending"
+        Mass index that ranks each zone's passing materials (same as the
+        whole-vehicle screen; see core/mass_index.py).
 
     Returns
     -------
@@ -249,7 +253,7 @@ def evaluate_zones(physics, vehicle_category):
         # expensive solver — skip it here.
         zone_match = match_materials(
             scaled, vehicle_category=vehicle_category,
-            _skip_transient=True,
+            load_case=load_case, _skip_transient=True,
         )
         out.append(ZoneMatchResult(
             zone=zone,

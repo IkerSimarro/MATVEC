@@ -368,6 +368,30 @@ class TestComponentLocationRoundTrip(unittest.TestCase):
             dict_to_session(d)
 
 
+class TestLoadCaseRoundTrip(unittest.TestCase):
+    """``load_case`` picks the Ashby mass index used for the ranking.
+    Older session JSONs without it load as a strength-limited panel."""
+
+    def test_default_is_a_strength_limited_panel(self):
+        self.assertEqual(_minimal_session().load_case, "panel_bending")
+
+    def test_round_trip(self):
+        from dataclasses import replace
+        s = replace(_minimal_session(), load_case="tension")
+        self.assertEqual(json_to_session(session_to_json(s)).load_case, "tension")
+
+    def test_missing_field_loads_as_panel_bending(self):
+        d = session_to_dict(_minimal_session())
+        del d["load_case"]
+        self.assertEqual(dict_to_session(d).load_case, "panel_bending")
+
+    def test_unknown_load_case_is_rejected(self):
+        d = session_to_dict(_minimal_session())
+        d["load_case"] = "torsion"
+        with self.assertRaises(ValueError):
+            dict_to_session(d)
+
+
 class TestOwnNumbersRoundTrip(unittest.TestCase):
     """Optional numbers from the user's own analysis: an operating
     temperature (with a band) and a design stress (with a factor of

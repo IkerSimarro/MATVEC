@@ -324,6 +324,21 @@ class TestComponentLocation(unittest.TestCase):
         self.assertAlmostEqual(panel.physics.thermal.T_wall_K, 625.7, delta=0.5)
 
 
+class TestLoadCase(unittest.TestCase):
+    """run_session ranks by the session's load case."""
+
+    def test_session_load_case_reaches_the_ranking(self):
+        from dataclasses import replace
+        from core.mass_index import mass_index
+        base = CANONICAL_PRESETS["SR-71 Blackbird"]
+        match = run_session(replace(base, load_case="panel_stiffness"),
+                            compile_pdf=False).match
+        for c in match.viable + match.marginal:
+            self.assertAlmostEqual(
+                c.mass_index,
+                mass_index(c.material, c.strength_at_T_wall_MPa, "panel_stiffness"))
+
+
 class TestOwnNumbers(unittest.TestCase):
     """The user's own operating temperature and design stress replace
     MATVEC's flight-condition models."""

@@ -244,6 +244,7 @@ def run_session(
         design_lifetime_hours=float(session.design_lifetime_hours),
         panel_thickness_m=float(session.panel_thickness_m),
         flight_profile=tuple(session.flight_profile),
+        load_case=session.load_case,
     )
 
     # --- 4. Pareto (skip gracefully for tiny candidate sets) ---

@@ -53,7 +53,7 @@ def top_candidate_sentence(result, vehicle_category: str) -> str | None:
         return None
     c = ranked[0]
     return (
-        f"First in the ranking ({ranking_rule(vehicle_category)}): "
+        f"First in the ranking ({ranking_rule(result.load_case)}): "
         f"**{c.material.name}**, {c.overall_status}. Limit "
         f"{c.thermal_ceiling_K:.0f} K ({c.thermal_margin_K:+.0f} K), "
         f"density {c.material.density_kgm3:,.0f} kg/m³."

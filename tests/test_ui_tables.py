@@ -80,6 +80,20 @@ class TestCandidatesFrame(unittest.TestCase):
         self.assertNotIn("Soak (K)", df.columns)
         self.assertNotIn("Robustness", df.columns)
 
+    def test_relative_mass_column(self):
+        """Rows are ranked by part mass, so the table shows it: 1.00 on the
+        first row, a blank for not-viable rows."""
+        rows = self.sr71.viable + self.sr71.marginal + self.sr71.not_viable[:3]
+        df = candidates_frame(rows)
+        self.assertEqual(df["Relative mass"][0], 1.0)
+        for i, c in enumerate(rows):
+            if c.relative_mass is None:
+                self.assertTrue(pd.isna(df["Relative mass"][i]))
+            else:
+                self.assertEqual(df["Relative mass"][i], round(c.relative_mass, 2))
+        cols = list(df.columns)
+        self.assertEqual(cols.index("Relative mass"), cols.index("Density (kg/m³)") + 1)
+
     def test_strength_margin_is_capped(self):
         everything = self.sr71.viable + self.sr71.marginal + self.sr71.not_viable
         raw = [c.structural_margin_fraction * 100 for c in everything]
@@ -208,19 +222,22 @@ if __name__ == "__main__":
 class TestRankingRule(unittest.TestCase):
     """The caption above the table states the order the rows are in."""
 
-    def test_mass_critical_categories_rank_lightest_first(self):
-        self.assertEqual(ranking_rule("aircraft"), "lightest first")
-        self.assertEqual(ranking_rule("general"), "smallest adequate margin first")
+    def test_names_the_part_the_ranking_weighs(self):
+        self.assertEqual(ranking_rule("panel_bending"),
+                         "lightest strength-limited panel first")
+        self.assertEqual(ranking_rule("tension"), "lightest tension member first")
+        self.assertEqual(ranking_rule("panel_stiffness"),
+                         "lightest stiffness-limited panel first")
 
     def test_says_when_ceramic_composites_are_moved_last(self):
         # Below Mach 5 the engine moves CMCs to the end of their list
-        # (MaterialCandidate.deprioritised), so "lightest first" alone
-        # would contradict the SR-71 table (C/SiC at 2,200 kg/m3 listed
-        # after Ti-6Al-4V at 4,430 kg/m3).
+        # (MaterialCandidate.deprioritised), so "lightest ... first" alone
+        # would contradict the SR-71 table (C/SiC listed after the
+        # titanium alloys although its panel would be lighter).
         self.assertEqual(
-            ranking_rule("aircraft", deprioritised=True),
-            "lightest first, except that ceramic-matrix composites "
-            "go last below Mach 5",
+            ranking_rule("panel_bending", deprioritised=True),
+            "lightest strength-limited panel first, except that "
+            "ceramic-matrix composites go last below Mach 5",
         )
 
     def test_marginal_definition(self):

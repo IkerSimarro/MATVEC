@@ -633,14 +633,23 @@ class TestReportTypesetting(unittest.TestCase):
         row = self._row("Kerosene / JP-7 (ref.) &")
         self.assertRegex(row, r"& \$[\d.]+ \\times 10\^\{\d+\}\$ \\\\$")
 
-    def test_score_column_is_not_called_a_margin(self):
-        """The last-but-one column is the ranking score. For ceramic
-        composites below Mach 5 it carries a -5 penalty, so calling it a
-        margin made materials that pass every check look like failures."""
+    def test_table_shows_relative_part_mass_not_a_score(self):
+        """Rows are ordered by part mass for the load case, so the table
+        shows that number; the old score no longer orders these rows."""
         self.assertNotIn(r"Min.\,Margin", self.tex)
-        self.assertNotIn("min. margin", self.tex)
-        self.assertIn(r"& SM\% & Score & Est.~Cost \\", self.tex)
-        self.assertIn("it is a ranking number, not a margin", self.tex)
+        self.assertIn(r"& SM\% & Rel.~mass & Est.~Cost \\", self.tex)
+        self.assertNotIn(r"& Score &", self.tex)
+        self.assertIn("lightest part first", self.tex)
+        self.assertIn(r"strength-limited panel in bending, $\rho/\sigma^{1/2}$",
+                      self.tex)
+
+    def test_first_row_has_relative_mass_one(self):
+        first = run_session(CANONICAL_PRESETS["SR-71 Blackbird"],
+                            compile_pdf=False).match.viable[0].material.name
+        self.assertRegex(self.tex, re.escape(first) + r" &[^\n]*& 1\.00 & ")
+
+    def test_inputs_table_lists_the_load_case(self):
+        self.assertIn(r"Load Case & Panel in bending, strength-limited \\", self.tex)
 
     def test_summary_names_the_top_ranked_material(self):
         """The summary names viable[0], the engine's first-ranked
