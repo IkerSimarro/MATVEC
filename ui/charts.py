@@ -159,9 +159,10 @@ def wall_temperature_curve(
 def wall_temperature_chart(physics) -> alt.Chart | None:
     """Nominal temperature against Mach at this altitude and nose radius,
     with the Mach 5 model switch and this envelope's point and band.
-    None in turbine mode, where the temperature is an input."""
+    None in turbine mode or with your own temperature, where the
+    temperature is an input."""
     th = physics.thermal
-    if th.thermal_source == "turbine_inlet_override":
+    if th.thermal_source != "aerodynamic":
         return None
     mach_max = min(25.0, max(8.0, 1.5 * physics.peak_mach))
     curve = wall_temperature_curve(

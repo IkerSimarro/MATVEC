@@ -13,6 +13,9 @@ def location_caption(th) -> str | None:
     None in turbine mode, where the temperature is an input."""
     if th.thermal_source == "turbine_inlet_override":
         return None
+    if th.thermal_source == "user_input":
+        return ("This is your own operating temperature: MATVEC's flight-"
+                "condition models and the transient panel solver are not used.")
     if th.panel_uses_stagnation_value:
         return ("Skin panel requested, but MATVEC has no skin-panel heating "
                 "model at Mach ≥ 5: this is the stagnation-point value, so the "
@@ -36,6 +39,9 @@ def show_physics(physics) -> None:
     if th.thermal_source == "turbine_inlet_override":
         st.caption("Turbine mode: the wall temperature is your hot-section "
                    "input (±5 %), not aerodynamic heating.")
+    elif th.thermal_source == "user_input":
+        st.caption("Your own operating temperature and band, not MATVEC's "
+                   "flight-condition model.")
     elif th.uses_recovery_model:
         st.caption("Recovery temperature, Mach < 5. Band ±15 % on temperature.")
     else:
@@ -44,10 +50,16 @@ def show_physics(physics) -> None:
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Nominal", f"{th.T_wall_K:.0f} K")
     c2.metric("Band", f"{th.T_wall_min_K:.0f}–{th.T_wall_max_K:.0f} K")
-    c3.metric("Stagnation temperature", f"{th.T_stag_K:.0f} K")
-    if th.uses_recovery_model or th.thermal_source == "turbine_inlet_override":
+    if th.thermal_source == "user_input":
+        # Shown for comparison; the screen uses the user's temperature.
+        c3.metric("Model stagnation temperature", f"{th.T_stag_K:.0f} K",
+                  help="Recovery temperature at this Mach and altitude, for "
+                       "comparison only: the screen uses your temperature.")
+    elif th.uses_recovery_model or th.thermal_source == "turbine_inlet_override":
+        c3.metric("Stagnation temperature", f"{th.T_stag_K:.0f} K")
         c4.metric("Same Mach at sea level", f"{th.T_wall_sealevel_K:.0f} K")
     else:
+        c3.metric("Stagnation temperature", f"{th.T_stag_K:.0f} K")
         c4.metric("Stagnation heat flux", f"{th.q_conv_Wm2 / 1e6:.3f} MW/m²")
     chart = wall_temperature_chart(physics)
     if chart is not None:
@@ -63,6 +75,28 @@ def show_physics(physics) -> None:
         st.caption(caption)
 
     st.subheader("Loads")
+    if st_res.stress_source == "user_input":
+        _show_user_stress(st_res)
+    else:
+        _show_model_loads(st_res)
+
+    _show_free_stream(atm, th)
+
+
+def _show_user_stress(st_res) -> None:
+    st.caption(
+        "Your own design stress. Each material must carry factor of safety × "
+        "design stress at its operating temperature; MATVEC's load model and "
+        "thermal-stress term are not used, so include thermal stress in your "
+        "number if the part is restrained."
+    )
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Design stress (your input)", f"{st_res.design_stress_MPa:.1f} MPa")
+    c2.metric("Factor of safety", f"{st_res.factor_of_safety:g}")
+    c3.metric("Required stress", f"{st_res.sigma_tensile_required_MPa:.1f} MPa")
+
+
+def _show_model_loads(st_res) -> None:
     st.caption(
         f"Mechanical stress = {STRUCTURAL_SAFETY_FACTOR} × (inertial stress + "
         f"dynamic pressure). Each material then adds its own thermal stress "
@@ -79,6 +113,8 @@ def show_physics(physics) -> None:
                "mechanical stress is small and mass and load factor barely "
                "change the result (README, Limitations).")
 
+
+def _show_free_stream(atm, th) -> None:
     st.subheader(f"Free stream (ISA, {atm.altitude_km:.1f} km)")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Temperature", f"{atm.temperature_K:.1f} K")

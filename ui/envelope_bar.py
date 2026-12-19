@@ -40,6 +40,12 @@ POPUP_KEYS = (
     "sens_Rn_delta_pct",
     "sens_g_delta_pct",
     "sens_n_samples",
+    "use_own_temp",
+    "own_temp_K",
+    "own_temp_band_pct",
+    "use_own_stress",
+    "design_stress_MPa",
+    "factor_of_safety",
 )
 
 
@@ -85,8 +91,14 @@ def popup_summary(state: Mapping) -> str:
         speed = f"= {float(state['mach']) * a_ms * 3.6:,.0f} km/h"
     else:
         speed = f"= Mach {float(state['speed_kmh']) / 3.6 / a_ms:.2f}"
-    return " · ".join([
-        speed,
+    parts = [speed]
+    if state.get("use_own_temp"):
+        parts.append(f"your T {float(state['own_temp_K']):,.0f} K "
+                     f"±{float(state['own_temp_band_pct']):g} %")
+    if state.get("use_own_stress"):
+        parts.append(f"your σ {float(state['design_stress_MPa']):,.0f} MPa "
+                     f"× {float(state['factor_of_safety']):g}")
+    return " · ".join(parts + [
         f"ε {float(state['epsilon']):.2f}",
         f"L {float(state['char_len']):.1f} m",
         f"life {float(state['design_lifetime_hours']):,.0f} h",
@@ -110,6 +122,12 @@ def _popup_values(state: Mapping) -> dict:
         sens_Rn_delta_frac=state["sens_Rn_delta_pct"] / 100.0,
         sens_g_delta_frac=state["sens_g_delta_pct"] / 100.0,
         sens_n_samples=int(state["sens_n_samples"]),
+        operating_temp_K=(float(state["own_temp_K"])
+                          if state.get("use_own_temp") else None),
+        operating_temp_band_pct=float(state.get("own_temp_band_pct", 5.0)),
+        design_stress_MPa=(float(state["design_stress_MPa"])
+                           if state.get("use_own_stress") else None),
+        factor_of_safety=float(state.get("factor_of_safety", 1.5)),
     )
 
 
@@ -141,6 +159,10 @@ def _render_session_io(inputs: dict) -> None:
             hot_section_temp_K=inputs["hot_section_temp_K"],
             cost_ceiling_usd=inputs["cost_ceiling_usd"],
             component_location=inputs["component_location"],
+            operating_temp_K=inputs["operating_temp_K"],
+            operating_temp_band_pct=inputs["operating_temp_band_pct"],
+            design_stress_MPa=inputs["design_stress_MPa"],
+            factor_of_safety=inputs["factor_of_safety"],
         )
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         st.download_button(
@@ -218,6 +240,36 @@ def _more_inputs_window(bar_inputs: dict) -> None:
                  "Order-of-magnitude prices only.",
         )
     with right:
+        _section("Your own numbers")
+        st.caption("From your own thermal or load analysis. Each one replaces "
+                   "MATVEC's flight-condition model.")
+        st.checkbox("Use my operating temperature", key="use_own_temp")
+        a, b = st.columns(2)
+        a.number_input(
+            "Operating temperature (K)", min_value=1.0, max_value=4000.0,
+            step=10.0, format="%.0f", key="own_temp_K",
+            disabled=not st.session_state.get("use_own_temp"),
+            help="Replaces the computed wall temperature. The transient "
+                 "panel solver is not used.")
+        b.number_input(
+            "Band ± %", min_value=0.0, max_value=50.0, step=1.0,
+            format="%.0f", key="own_temp_band_pct",
+            disabled=not st.session_state.get("use_own_temp"),
+            help="Materials must clear the top of this band to be viable.")
+        st.checkbox("Use my design stress", key="use_own_stress")
+        a, b = st.columns(2)
+        a.number_input(
+            "Design (limit) stress (MPa)", min_value=0.1, max_value=5000.0,
+            step=10.0, format="%.1f", key="design_stress_MPa",
+            disabled=not st.session_state.get("use_own_stress"),
+            help="Replaces MATVEC's load model, thermal stress included: "
+                 "put thermal stress in this number if the part is restrained.")
+        b.number_input(
+            "Factor of safety", min_value=1.0, max_value=5.0, step=0.05,
+            format="%.2f", key="factor_of_safety",
+            disabled=not st.session_state.get("use_own_stress"),
+            help="Each material must carry this × the design stress at "
+                 "temperature. 1.5 is the ultimate factor in 14 CFR 25.303.")
         _section("Sensitivity sweep")
         st.caption("Re-runs the screen with each input moved ± a percentage "
                    "and counts how often each material stays viable.")

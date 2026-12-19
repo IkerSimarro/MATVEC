@@ -21,6 +21,11 @@ def wall_temperature_summary(physics) -> tuple[str, str, str]:
     if th.thermal_source == "turbine_inlet_override":
         return ("Hot-section metal temperature", f"{th.T_wall_K:.0f} K",
                 f"Your input, {band} band (±5 %); aerodynamic heating not used.")
+    if th.thermal_source == "user_input":
+        pct = (th.T_wall_max_K / th.T_wall_K - 1.0) * 100.0
+        return ("Operating temperature", f"{th.T_wall_K:.0f} K",
+                f"Your input, {band} band (±{pct:.0f} %); flight-condition "
+                f"model not used.")
     if th.uses_recovery_model:
         r = recovery_factor(th.component_location)
         model = f"recovery temperature, recovery factor {r:.2f} (Mach < 5), ±15 %"

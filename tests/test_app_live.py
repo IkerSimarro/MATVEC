@@ -420,6 +420,30 @@ class TestPageLayout(unittest.TestCase):
         self.assertEqual(at.segmented_control(key="component_location").value, "panel")
         self.assertIn("Skin-panel temperature", [m.label for m in at.metric])
 
+    def test_own_numbers_in_the_window_change_the_screen(self):
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        at.checkbox(key="use_own_temp").check().run()
+        at.number_input(key="own_temp_K").set_value(500.0).run()
+        at.checkbox(key="use_own_stress").check().run()
+        at.number_input(key="design_stress_MPa").set_value(220.0).run()
+        at.button(key="apply_more_inputs").click().run()
+        self.assertEqual(list(at.exception), [])
+        temperature = next(m for m in at.metric if m.label == "Operating temperature")
+        self.assertEqual(temperature.value, "500 K")
+        self.assertIn("Design stress (your input)", [m.label for m in at.metric])
+        self.assertEqual(at.title[0].value, "SR-71 Blackbird (edited)")
+        self.assertIn("your T 500 K", _page_text(at))
+        # Per-zone estimates are skipped, with the reason.
+        self.assertTrue(any("Per-zone estimates are not computed" in el.value
+                            for el in at.info))
+
+    def test_skin_panel_skips_per_zone_estimates(self):
+        at = _run_default()
+        at.segmented_control(key="component_location").set_value("panel").run()
+        self.assertTrue(any("not computed for a skin panel" in el.value
+                            for el in at.info))
+
     def test_no_sliders_in_window(self):
         at = _run_default()
         at.button(key="open_more_inputs").click().run()

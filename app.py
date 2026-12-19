@@ -69,6 +69,10 @@ def main() -> None:
         hot_section_temp_K=inputs.get("hot_section_temp_K"),
         cost_ceiling_usd=cost_ceiling_usd,
         component_location=inputs["component_location"],
+        operating_temp_K=inputs["operating_temp_K"],
+        operating_temp_band_pct=inputs["operating_temp_band_pct"],
+        design_stress_MPa=inputs["design_stress_MPa"],
+        factor_of_safety=inputs["factor_of_safety"],
     )
     session_result = run_session(session, compile_pdf=False)
     physics = session_result.physics

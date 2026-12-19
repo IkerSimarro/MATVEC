@@ -73,6 +73,14 @@ class TestWallTemperatureSummary(unittest.TestCase):
         self.assertEqual(value, f"{th.T_wall_K:.0f} K")
         self.assertIn("Sutton–Graves", note)
 
+    def test_own_temperature_is_labelled_as_an_input(self):
+        label, value, note = wall_temperature_summary(
+            _sr71(operating_temp_K=500.0, operating_temp_band_pct=5.0).physics)
+        self.assertEqual(label, "Operating temperature")
+        self.assertEqual(value, "500 K")
+        self.assertIn("Your input", note)
+        self.assertIn("475–525 K", note)
+
     def test_turbine_shows_the_input_not_aero_heating(self):
         label, value, note = wall_temperature_summary(_turbine().physics)
         self.assertEqual(label, "Hot-section metal temperature")
@@ -95,6 +103,10 @@ class TestLocationCaption(unittest.TestCase):
     def test_panel_from_mach_5_is_flagged_conservative(self):
         text = location_caption(_x15(component_location="panel").physics.thermal)
         self.assertIn("conservative", text)
+
+    def test_own_temperature_caption(self):
+        text = location_caption(_sr71(operating_temp_K=500.0).physics.thermal)
+        self.assertIn("your own", text)
 
     def test_no_caption_for_turbine(self):
         self.assertIsNone(location_caption(_turbine().physics.thermal))

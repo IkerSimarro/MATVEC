@@ -3,12 +3,16 @@ temperature and stress (core/component_zones.py)."""
 
 import streamlit as st
 
-from core.component_zones import evaluate_zones
+from core.component_zones import evaluate_zones, zones_not_applicable_reason
 
 from ui.formatting import category_label
 
 
 def show_component_zones(physics, vehicle_category: str) -> None:
+    reason = zones_not_applicable_reason(physics)
+    if reason:
+        st.info(reason)
+        return
     zones = evaluate_zones(physics, vehicle_category)
     if not zones:
         st.write("No zone breakdown for this vehicle category.")
