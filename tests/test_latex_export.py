@@ -12,6 +12,11 @@ back the communication/presentation fixes from the audit:
 stdlib unittest only. Run: python -m unittest test_latex_export.py -v
 """
 
+import os
+import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 from core.api import run_session
@@ -19,6 +24,8 @@ from core.physics_engine import run_analysis
 from core.matching_engine import match_materials
 from core.latex_export import generate_tex_source
 from core.presets import CANONICAL_PRESETS
+
+_PDFLATEX = shutil.which("pdflatex")
 
 
 def _run(mach, alt_km, mass_kg, R_n, g_load=1.0):
@@ -560,12 +567,44 @@ def _preset_tex(key):
     )
 
 
+def _compile_log(tex, aux):
+    """Run pdflatex twice, as the app does, and return the final log."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, data in (aux or {}).items():
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(data)
+        with open(os.path.join(tmp, "report.tex"), "w", encoding="utf-8") as f:
+            f.write(tex)
+        for _ in range(2):
+            subprocess.run(
+                [_PDFLATEX, "-interaction=nonstopmode", "report.tex"],
+                cwd=tmp, capture_output=True, timeout=120,
+            )
+        with open(os.path.join(tmp, "report.log"), errors="replace") as f:
+            return f.read()
+
+
 class TestReportTypesetting(unittest.TestCase):
     """Checks on the LaTeX source that run without a TeX install."""
 
     @classmethod
     def setUpClass(cls):
         cls.tex, _aux = _preset_tex("SR-71 Blackbird")
+
+    def _row(self, start):
+        return next(line for line in self.tex.splitlines()
+                    if line.strip().startswith(start))
+
+    def test_small_stress_is_typeset_as_math(self):
+        """The SR-71 inertial stress is printed as m x 10^n, which only
+        typesets inside $...$."""
+        row = self._row(r"Inertial stress $\sigma_{\text{inertial}}$ &")
+        self.assertRegex(
+            row, r"& \$[\d.]+ \\times 10\^\{-\d+\}\\,\\text\{MPa\}\$ \\\\$")
+
+    def test_fuel_mass_is_typeset_as_math(self):
+        row = self._row("Kerosene / JP-7 (ref.) &")
+        self.assertRegex(row, r"& \$[\d.]+ \\times 10\^\{\d+\}\$ \\\\$")
 
     def test_score_column_is_not_called_a_margin(self):
         """The last-but-one column is the ranking score. For ceramic
@@ -583,6 +622,50 @@ class TestReportTypesetting(unittest.TestCase):
         self.assertIn(
             r"The top-ranked viable material is \textbf{Ti-5Al-2.5Sn}",
             self.tex)
+
+    def test_overstated_margin_note_sits_under_the_table(self):
+        """C/SiC's structural margin is over 500 %, so it is flagged with a
+        dagger. The explanation is a note under the table: footnotetext
+        expects a number, not a symbol."""
+        self.assertRegex(self.tex, r"& \+\d{3,}\$\^\{\\dag\}\$ &")
+        self.assertNotIn(r"\footnotetext", self.tex)
+        end = self.tex.index(r"\end{longtable}")
+        self.assertIn(r"$^{\dag}$\,Structural model may overstate margin",
+                      self.tex[end:end + 1500])
+
+
+_COMPILE_PRESETS = (
+    "SR-71 Blackbird",          # aircraft, recovery-temperature branch
+    "X-15",                     # Sutton-Graves branch, dual sigma_req rows
+    "Small Reentry Capsule",    # reentry: no fuel table
+    "Turbine HPT Blade",        # turbine: hot-section override
+    "Collegiate Sounding Rocket",   # transient-soak section
+)
+
+
+@unittest.skipUnless(_PDFLATEX, "pdflatex not on PATH")
+class TestReportCompilesCleanly(unittest.TestCase):
+    """pdflatex runs in nonstop mode, so a LaTeX error still gives a PDF,
+    just a wrong one. These tests read the log instead of the exit code."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.logs = {key: _compile_log(*_preset_tex(key))
+                    for key in _COMPILE_PRESETS}
+
+    def test_no_latex_errors(self):
+        for key, log in self.logs.items():
+            with self.subTest(preset=key):
+                self.assertEqual(re.findall(r"^! .*", log, re.M), [])
+
+    def test_nothing_runs_into_the_margin(self):
+        for key, log in self.logs.items():
+            with self.subTest(preset=key):
+                overfull = [
+                    float(pt) for pt in re.findall(
+                        r"Overfull \\hbox \(([\d.]+)pt too wide\)", log)
+                ]
+                self.assertEqual([pt for pt in overfull if pt > 1.0], [])
 
 
 if __name__ == "__main__":
