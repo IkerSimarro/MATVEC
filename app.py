@@ -69,6 +69,7 @@ def main() -> None:
         hot_section_temp_K=inputs.get("hot_section_temp_K"),
         cost_ceiling_usd=cost_ceiling_usd,
         component_location=inputs["component_location"],
+        load_case=inputs["load_case"],
         operating_temp_K=inputs["operating_temp_K"],
         operating_temp_band_pct=inputs["operating_temp_band_pct"],
         design_stress_MPa=inputs["design_stress_MPa"],

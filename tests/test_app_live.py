@@ -127,6 +127,18 @@ class TestEnvelopeBarSmoke(unittest.TestCase):
         # The SR-71 example screens a stagnation point, so this is an edit.
         self.assertEqual(at.title[0].value, "SR-71 Blackbird (edited)")
 
+    def test_load_case_defaults_to_a_strength_limited_panel(self):
+        at = _run_default()
+        self.assertEqual(at.segmented_control(key="load_case").value, "panel_bending")
+        self.assertIn("lightest strength-limited panel first", _page_text(at))
+
+    def test_switching_load_case_reranks_the_screen(self):
+        at = _run_default()
+        at.segmented_control(key="load_case").set_value("tension").run()
+        self.assertEqual(list(at.exception), [])
+        self.assertIn("lightest tension member first", _page_text(at))
+        self.assertEqual(at.title[0].value, "SR-71 Blackbird (edited)")
+
     def test_custom_then_example_again_reloads_it(self):
         """Picking Custom envelope and then the same example again must
         reload the example, not keep the edited values."""
@@ -419,6 +431,18 @@ class TestPageLayout(unittest.TestCase):
         self.assertEqual(list(at.exception), [])
         self.assertEqual(at.segmented_control(key="component_location").value, "panel")
         self.assertIn("Skin-panel temperature", [m.label for m in at.metric])
+
+    def test_json_with_a_load_case_sets_the_control(self):
+        import dataclasses
+        from core.session import session_to_json
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        concorde = json_to_session((PRESETS_DIR / "concorde.json").read_text(encoding="utf-8"))
+        tension = session_to_json(dataclasses.replace(concorde, load_case="tension"))
+        at.file_uploader(key="session_json_upload").upload(
+            "tension.json", tension.encode("utf-8"), "application/json").run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(at.segmented_control(key="load_case").value, "tension")
 
     def test_own_numbers_in_the_window_change_the_screen(self):
         at = _run_default()

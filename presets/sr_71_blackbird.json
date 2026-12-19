@@ -9,6 +9,7 @@
   "flight_duration_s": 5400.0,
   "flight_profile": [],
   "g_load": 2.5,
+  "load_case": "panel_bending",
   "mach": 3.2,
   "mass_kg": 30600.0,
   "matvec_version": "1.0.0",

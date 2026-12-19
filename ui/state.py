@@ -69,7 +69,8 @@ def matches_preset(session: SessionSchema, preset: SessionSchema) -> bool:
     budget) count only where the preset sets them.
     """
     if (session.vehicle_category != preset.vehicle_category
-            or session.component_location != preset.component_location):
+            or session.component_location != preset.component_location
+            or session.load_case != preset.load_case):
         return False
     if not all(math.isclose(getattr(session, f), getattr(preset, f), rel_tol=1e-6)
                for f in _ENVELOPE_FIELDS):
@@ -104,6 +105,7 @@ def build_session_from_widgets(
     panel_thickness_m: float = 0.002,
     cost_ceiling_usd: float | None = None,
     component_location: str = "stagnation",
+    load_case: str = "panel_bending",
     operating_temp_K: float | None = None,
     operating_temp_band_pct: float = 5.0,
     design_stress_MPa: float | None = None,
@@ -128,6 +130,7 @@ def build_session_from_widgets(
         design_lifetime_hours=float(design_lifetime_hours),
         panel_thickness_m=float(panel_thickness_m),
         component_location=str(component_location),
+        load_case=str(load_case),
         operating_temp_K=operating_temp_K,
         operating_temp_band_pct=float(operating_temp_band_pct),
         design_stress_MPa=design_stress_MPa,
@@ -172,6 +175,7 @@ def session_to_pending_state(session: SessionSchema) -> dict:
         # would force the user to read 0.0015 instead of 1.5.
         "panel_thickness_mm": float(session.panel_thickness_m) * 1000.0,
         "component_location": str(session.component_location),
+        "load_case":         str(session.load_case),
         # Own numbers: the tick boxes follow whether the file sets one;
         # the values are kept when it does not.
         "use_own_temp":      session.operating_temp_K is not None,
@@ -280,6 +284,7 @@ _INPUT_DEFAULTS: dict = {
     "hot_section_temp_K":  1400.0,
     # Component row of the bar (ui/envelope_bar.py)
     "component_location":  "stagnation",
+    "load_case":           "panel_bending",
     # Default to General mode (no category-specific exclusions or
     # ranking penalties). Users can switch to a specific category to
     # opt into its behaviour, or to Auto for heuristic inference.

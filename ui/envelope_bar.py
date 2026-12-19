@@ -159,6 +159,7 @@ def _render_session_io(inputs: dict) -> None:
             hot_section_temp_K=inputs["hot_section_temp_K"],
             cost_ceiling_usd=inputs["cost_ceiling_usd"],
             component_location=inputs["component_location"],
+            load_case=inputs["load_case"],
             operating_temp_K=inputs["operating_temp_K"],
             operating_temp_band_pct=inputs["operating_temp_band_pct"],
             design_stress_MPa=inputs["design_stress_MPa"],
@@ -297,9 +298,17 @@ COMPONENT_LOCATIONS = {
 }
 
 
+LOAD_CASE_LABELS = {
+    "panel_bending": "Panel, strength-limited",
+    "tension": "Tension member",
+    "panel_stiffness": "Panel, stiffness-limited",
+}
+
+
 def _render_component_row() -> dict:
-    """Where the screened part sits on the vehicle."""
-    location = st.segmented_control(
+    """Where the screened part sits on the vehicle, and how it is loaded."""
+    where, how = st.columns([1, 1])
+    location = where.segmented_control(
         "Component location", list(COMPONENT_LOCATIONS),
         format_func=COMPONENT_LOCATIONS.get, required=True,
         key="component_location",
@@ -310,7 +319,16 @@ def _render_component_row() -> dict:
              "At Mach 5 and above a panel gets the stagnation value "
              "(conservative).",
     )
-    return {"component_location": location}
+    load_case = how.segmented_control(
+        "Load case (ranks by part mass)", list(LOAD_CASE_LABELS),
+        format_func=LOAD_CASE_LABELS.get, required=True, key="load_case",
+        help="Orders the passing materials by the mass of the part, for the "
+             "same shape and load (Ashby mass index at the strength at "
+             "temperature): a strength-limited panel ρ/σ^½, a tension member "
+             "ρ/σ, a stiffness-limited panel ρ/E^⅓ (room-temperature E). "
+             "Changes the order, not which materials pass.",
+    )
+    return {"component_location": location, "load_case": load_case}
 
 
 def render_envelope_bar() -> dict:
