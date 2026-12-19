@@ -17,7 +17,7 @@ PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
 
 # Example loaded on a visitor's first page view, so the page opens on a
 # documented case instead of an empty form.
-DEFAULT_EXAMPLE = "SR-71 Blackbird"
+DEFAULT_EXAMPLE = "Mach 3.2 leading edge"
 
 # Picker entry meaning "keep my own values".
 BUNDLED_PLACEHOLDER = "Custom envelope"

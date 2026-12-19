@@ -180,7 +180,8 @@ failing on any LaTeX error or line that runs into the margin.
 **Command line**, no Streamlit needed:
 
 ```bash
-python -m matvec run presets/sr_71_blackbird.json --out sr71.pdf --tex-on-fail
+python -m matvec run presets/mach_3_2_leading_edge.json --out leading_edge.pdf \
+    --verification-csv leading_edge_matrix.csv --tex-on-fail
 ```
 
 The PDF report needs `pdflatex` (on Debian/Ubuntu: `sudo apt install

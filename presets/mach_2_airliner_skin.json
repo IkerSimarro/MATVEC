@@ -2,7 +2,7 @@
   "R_n_m": 0.4,
   "alt_km": 18.0,
   "char_len_m": 61.66,
-  "component_location": "stagnation",
+  "component_location": "panel",
   "design_lifetime_hours": 25000.0,
   "design_stress_MPa": null,
   "factor_of_safety": 1.5,
@@ -13,12 +13,12 @@
   "mach": 2.04,
   "mass_kg": 78000.0,
   "matvec_version": "1.0.0",
-  "notes": "Aerospatiale-BAC Concorde supersonic airliner. Sustained Mach 2 trans-Atlantic cruise. Useful for seeing how a long-lifetime commercial-aviation envelope screens against sustained heating and creep.",
+  "notes": "Skin panel of a Mach 2.04 airliner cruising at 18 km, with a 25,000 h service life (Concorde's envelope). The long life brings in creep: aluminium alloys that survive the temperature can still fail creep rupture. For context, Concorde's skin was RR58 (Al 2618), chosen for its creep resistance and not in the database; published skin temperatures at Mach 2 are 90 to 105 degrees C (363 to 378 K).",
   "operating_temp_K": null,
   "operating_temp_band_pct": 5.0,
   "options": {},
   "panel_thickness_m": 0.002,
-  "system_label": "Concorde",
+  "system_label": "Mach 2 airliner skin",
   "vehicle_category": "aircraft",
   "wall_emissivity": 0.85
 }

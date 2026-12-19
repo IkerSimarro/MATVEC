@@ -358,8 +358,10 @@ def render_envelope_bar() -> dict:
     st.pills(
         "Example", [*sorted(bundled_presets()), BUNDLED_PLACEHOLDER],
         key="bundled_example_select",
-        help="Loads a documented envelope into the inputs below. Edit any "
-             "input afterwards; pick Custom envelope to keep your own values.",
+        help="Loads one component at a published flight condition into the "
+             "inputs below; the note under the title says how the real "
+             "vehicle compares. Edit any input afterwards; pick Custom "
+             "envelope to keep your own values.",
     )
     with st.container(border=True, key="envelope_bar"):
         _section("Component")

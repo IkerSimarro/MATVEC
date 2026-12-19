@@ -1,8 +1,9 @@
 """Generate the bundled example presets/*.json files.
 
-Walks the curated subset of ``CANONICAL_PRESETS`` listed in
-``BUNDLED_PRESETS`` below, embeds a per-preset description on the new ``SessionSchema.notes`` field, and
-writes one JSON file per entry to ``presets/``.
+Each bundled example is one component at one flight condition: an
+envelope from ``CANONICAL_PRESETS`` plus where the part sits, with notes
+on what the example shows (``BUNDLED_PRESETS`` below). Writes one JSON
+file per entry to ``presets/`` and removes files no entry names.
 
 Idempotent: re-running overwrites existing files with byte-identical
 content (json.dumps uses sort_keys+indent=2 → stable diffs). Safe to
@@ -30,58 +31,62 @@ from core.session import session_to_json     # noqa: E402
 
 PRESETS_DIR = _PROJECT_ROOT / "presets"
 
-# Curated UI-facing subset. Each entry maps:
-#   canonical_preset_key  -> (display_label, notes_text)
-# The display_label becomes the SessionSchema.system_label written into
-# the JSON (so the UI dropdown shows it as that label). canonical_preset_key
-# is the key into CANONICAL_PRESETS — the envelope numbers come from there.
+# Curated UI-facing subset: one component at one flight condition each.
+# Each entry: (display label, file name, canonical preset key, session
+# overrides, notes). The display label becomes the JSON's system_label
+# (the example chip and the page title); the envelope numbers come from
+# CANONICAL_PRESETS[canonical key]; the overrides set what makes it a
+# component (where it sits); the notes say what the example shows and
+# how the real vehicle compares, so the screen is not read as a
+# reconstruction of that vehicle.
 #
 # Adding a new bundled example: add an entry to CANONICAL_PRESETS in
 # core/presets.py (so the CLI / tests can reach it), then add an entry
 # here, then re-run this script.
-BUNDLED_PRESETS: dict[str, tuple[str, str]] = {
-    # Three bundled presets: two validation-anchored (SR-71, Concorde
-    # --- envelope numbers match VALIDATION_CASES in
-    # scripts/run_validation.py byte-for-byte) plus one audience-
-    # relevant (Collegiate Sounding Rocket --- IREC competition class,
-    # included for university-team relevance rather than historical
-    # calibration).
-    "SR-71 Blackbird": (
-        "SR-71 Blackbird",
-        "Lockheed SR-71 reconnaissance aircraft. Sustained "
-        "Mach 3.2 cruise at high altitude --- a classic high-speed "
-        "airframe useful for seeing how the tool handles long-"
-        "duration supersonic heating.",
+BUNDLED_PRESETS: list[tuple[str, str, str, dict, str]] = [
+    (
+        "Mach 3.2 leading edge", "mach_3_2_leading_edge", "SR-71 Blackbird",
+        {"component_location": "stagnation"},
+        "Wing or inlet leading edge at Mach 3.2 and 25 km for a 3,000 h "
+        "service life (the SR-71's cruise). The flow stops at a leading "
+        "edge, so it is a stagnation point and the hottest part of the "
+        "airframe. Pick Mach 3.2 skin panel to screen a cooler part at the "
+        "same flight condition. For context, the SR-71 was built mostly of "
+        "titanium alloys, chiefly Ti-13V-11Cr-3Al, which is not in "
+        "MATVEC's database.",
     ),
-    "Collegiate Sounding Rocket": (
+    (
+        "Mach 3.2 skin panel", "mach_3_2_skin_panel", "SR-71 Blackbird",
+        {"component_location": "panel"},
+        "Fuselage or wing skin panel at the same Mach 3.2 / 25 km / "
+        "3,000 h condition as the leading-edge example. Under a turbulent "
+        "boundary layer the skin recovers less of the flow's energy "
+        "(recovery factor 0.89 instead of 1), so it runs cooler and more "
+        "alloys pass. Try the load case: a tension member ranks the same "
+        "alloys in a different order.",
+    ),
+    (
+        "Mach 2 airliner skin", "mach_2_airliner_skin", "Concorde",
+        {"component_location": "panel"},
+        "Skin panel of a Mach 2.04 airliner cruising at 18 km, with a "
+        "25,000 h service life (Concorde's envelope). The long life brings "
+        "in creep: aluminium alloys that survive the temperature can still "
+        "fail creep rupture. For context, Concorde's skin was RR58 "
+        "(Al 2618), chosen for its creep resistance and not in the "
+        "database; published skin temperatures at Mach 2 are 90 to 105 "
+        "degrees C (363 to 378 K).",
+    ),
+    (
+        "Sounding-rocket nose cone", "sounding_rocket_nose_cone",
         "Collegiate Sounding Rocket",
-        "IREC / Spaceport America Cup competition rocket. Mach 2 "
-        "boost-coast trajectory to about 9 km apogee, single-flight "
-        "student airframe. Useful for amateur and university "
-        "rocketry projects.",
+        {"component_location": "stagnation"},
+        "Nose cone of a student competition rocket (IREC / Spaceport "
+        "America Cup class): Mach 2 boost to about 9 km, one flight of "
+        "under a minute. The skin heats for seconds, not hours, so the "
+        "transient check works out how hot the panel actually gets and "
+        "screens at that temperature.",
     ),
-    "Concorde": (
-        "Concorde",
-        "Aerospatiale-BAC Concorde supersonic airliner. Sustained "
-        "Mach 2 trans-Atlantic cruise. Useful for seeing how a "
-        "long-lifetime commercial-aviation envelope screens against "
-        "sustained heating and creep.",
-    ),
-}
-
-
-def slugify(name: str) -> str:
-    """Turn 'Consumer FPV Drone' into 'consumer_fpv_drone' for filenames."""
-    out = []
-    for ch in name.lower():
-        if ch.isalnum():
-            out.append(ch)
-        elif ch in (" ", "-", "/"):
-            out.append("_")
-    s = "".join(out)
-    while "__" in s:
-        s = s.replace("__", "_")
-    return s.strip("_")
+]
 
 
 def main() -> int:
@@ -89,9 +94,17 @@ def main() -> int:
         PRESETS_DIR.mkdir()
         print(f"created {PRESETS_DIR.relative_to(_PROJECT_ROOT)}/")
 
+    # Remove files from an older bundled set, so a renamed example does
+    # not linger as a second chip.
+    keep = {f"{file_name}.json" for _, file_name, _, _, _ in BUNDLED_PRESETS}
+    for stale in PRESETS_DIR.glob("*.json"):
+        if stale.name not in keep:
+            stale.unlink()
+            print(f"  removed presets/{stale.name}")
+
     written = 0
     skipped: list[str] = []
-    for canonical_key, (display_label, notes_text) in BUNDLED_PRESETS.items():
+    for display_label, file_name, canonical_key, overrides, notes_text in BUNDLED_PRESETS:
         if canonical_key not in CANONICAL_PRESETS:
             skipped.append(canonical_key)
             continue
@@ -102,9 +115,9 @@ def main() -> int:
             schema,
             system_label=display_label,
             notes=notes_text,
+            **overrides,
         )
-        slug = slugify(display_label)
-        path = PRESETS_DIR / f"{slug}.json"
+        path = PRESETS_DIR / f"{file_name}.json"
         path.write_text(session_to_json(bundled), encoding="utf-8")
         print(f"  wrote presets/{path.name}")
         written += 1

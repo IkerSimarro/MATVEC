@@ -181,8 +181,9 @@ to 423 K) clear the nominal 377 K but not the 434 K worst case.
 
 With the 25,000 h design lifetime the creep check separates the
 aluminium alloys:
-- **2219-T87** (#7 of 12 marginal) passes creep: Larson-Miller rupture
-  stress of 118 MPa against 105 MPa required.
+- **2219-T87** (#7 of 12 marginal) clears creep, but only just:
+  Larson-Miller rupture stress of 118 MPa against 105 MPa required, a
+  13 % margin, under the 20 % MATVEC asks for, so creep is marginal too.
 - **2024-T3** fails creep (81 MPa against 109 MPa) and is not viable.
 
 Concorde's skin was RR58 (Al 2618), an Al-Cu-Mg-Ni alloy chosen for

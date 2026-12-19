@@ -114,7 +114,7 @@ class TestCandidatesFrame(unittest.TestCase):
         self.assertIn("Inconel X-750 (under heat shield)", names)
 
     def test_soak_column_only_for_short_flights(self):
-        rocket = _run_preset("collegiate_sounding_rocket.json").match
+        rocket = _run_preset("sounding_rocket_nose_cone.json").match
         df = candidates_frame(rocket.viable + rocket.marginal, show_soak=True)
         self.assertIn("Soak (K)", df.columns)
 
@@ -198,7 +198,7 @@ class TestStatusColour(unittest.TestCase):
     def test_soak_and_cost_are_nullable_integers(self):
         # A missing soak (no transient run) or cost (0 in the database)
         # must stay an integer column, not turn into floats like "373.0".
-        rocket = _run_preset("collegiate_sounding_rocket.json").match
+        rocket = _run_preset("sounding_rocket_nose_cone.json").match
         first, second = rocket.viable[0], rocket.viable[1]
         no_data = dataclasses.replace(
             second, transient_peak_backface_K=None,
