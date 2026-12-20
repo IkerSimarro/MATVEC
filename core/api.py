@@ -12,6 +12,7 @@ reaching for ``st.warning`` or ``st.spinner`` here — push that concern
 into ``ui/``.
 """
 
+import dataclasses
 from dataclasses import dataclass
 
 from .matching_engine import match_materials, MatchResult
@@ -92,6 +93,78 @@ def apply_turbine_override(
     return physics
 
 
+def apply_operating_temperature(
+    physics: PhysicsResult, operating_temp_K: float, band_pct: float = 5.0,
+) -> PhysicsResult:
+    """Replace the wall temperature with the user's operating temperature.
+
+    The band is +/- band_pct of the value. The model stress is recomputed
+    for the new temperature (its thermal term depends on it). The
+    temperature now comes from the user, so thermal_source is
+    "user_input" and the matching engine skips the transient solver.
+    Mutates and returns ``physics``, like ``apply_turbine_override``.
+    """
+    from .physics_engine import _compute_structural
+
+    T = float(operating_temp_K)
+    band = float(band_pct) / 100.0
+    th = physics.thermal
+    th.T_wall_K = T
+    th.T_wall_min_K = T * (1.0 - band)
+    th.T_wall_max_K = T * (1.0 + band)
+    th.T_wall_sealevel_K = T
+    th.thermal_source = "user_input"
+    physics.structural = _compute_structural(
+        physics.vehicle_mass_kg, physics.peak_g_load,
+        physics.atmosphere.density_kgm3, th.velocity_ms, T,
+        th.T_ambient_K, physics.structural.characteristic_length_m,
+    )
+    return physics
+
+
+def apply_design_stress(
+    physics: PhysicsResult, design_stress_MPa: float, factor_of_safety: float = 1.5,
+) -> PhysicsResult:
+    """Replace the load model with the user's design (limit) stress.
+
+    Every material must then carry factor_of_safety x design_stress_MPa
+    at temperature; the matching engine adds no thermal stress of its own
+    (stress_source = "user_input"). Mutates and returns ``physics``.
+    """
+    required = float(factor_of_safety) * float(design_stress_MPa)
+    physics.structural = dataclasses.replace(
+        physics.structural,
+        sigma_combined_MPa=required,
+        sigma_thermal_ref_MPa=0.0,
+        sigma_tensile_required_MPa=required,
+        stress_source="user_input",
+        design_stress_MPa=float(design_stress_MPa),
+        factor_of_safety=float(factor_of_safety),
+    )
+    return physics
+
+
+def apply_session_overrides(physics: PhysicsResult, session) -> PhysicsResult:
+    """Apply every input that replaces a model, in order: the turbine
+    hot-section temperature, the user's operating temperature (wins over
+    the turbine input), then the user's design stress.
+
+    Shared by run_session and the sensitivity sweep so both see the same
+    physics. ``session`` is a SessionSchema or anything with its fields.
+    """
+    if session.vehicle_category == "turbine":
+        hot_K = (getattr(session, "options", None) or {}).get("hot_section_temp_K")
+        if hot_K is not None:
+            physics = apply_turbine_override(physics, float(hot_K))
+    if getattr(session, "operating_temp_K", None) is not None:
+        physics = apply_operating_temperature(
+            physics, session.operating_temp_K, session.operating_temp_band_pct)
+    if getattr(session, "design_stress_MPa", None) is not None:
+        physics = apply_design_stress(
+            physics, session.design_stress_MPa, session.factor_of_safety)
+    return physics
+
+
 # ---------------------------------------------------------------------------
 # Pareto helper
 # ---------------------------------------------------------------------------
@@ -134,7 +207,7 @@ def run_session(
     sensitivity : SensitivityResult | None
         Optional pre-computed sensitivity bundle. When provided, the
         LaTeX exporter inserts a ``\\section{Sensitivity Analysis}``
-        between Materials (§8) and Per-Zone (§9). Computed externally
+        after Materials (§8). Computed externally
         because the sweep is heavy (~44 pipeline runs by default) and
         opt-in — callers (CLI ``--sensitivity`` flag, Streamlit
         sidebar checkbox) decide when to pay that cost. Duck-typed
@@ -157,16 +230,13 @@ def run_session(
         wall_emissivity=session.wall_emissivity,
         characteristic_length_m=session.char_len_m,
         flight_duration_s=session.flight_duration_s,
+        component_location=session.component_location,
     )
 
-    # --- 2. turbine override (only for the turbine category) ---
-    # Opt-in, not implicit — a user with category="turbine" but no
-    # hot_section_temp_K in options gets the default aerodynamic T_wall,
-    # which is what the physics engine would report anyway.
-    if session.vehicle_category == "turbine":
-        hot_K = session.options.get("hot_section_temp_K")
-        if hot_K is not None:
-            physics = apply_turbine_override(physics, float(hot_K))
+    # --- 2. inputs that replace a model ---
+    # Turbine hot-section temperature (turbine category, opt-in), then the
+    # user's own operating temperature and design stress, if given.
+    physics = apply_session_overrides(physics, session)
 
     # --- 3. matching ---
     match = match_materials(
@@ -174,6 +244,7 @@ def run_session(
         design_lifetime_hours=float(session.design_lifetime_hours),
         panel_thickness_m=float(session.panel_thickness_m),
         flight_profile=tuple(session.flight_profile),
+        load_case=session.load_case,
     )
 
     # --- 4. Pareto (skip gracefully for tiny candidate sets) ---

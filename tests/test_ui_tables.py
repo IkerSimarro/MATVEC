@@ -66,8 +66,10 @@ class TestCandidatesFrame(unittest.TestCase):
         shortlist = self.sr71.viable + self.sr71.marginal
         df = candidates_frame(shortlist)
         self.assertEqual(list(df["Material"]), [c.material.name for c in shortlist])
-        self.assertEqual(list(df["Status"][:2]), ["✓ viable", "✓ viable"])
-        self.assertEqual(df["Status"][2], "⚠ marginal")
+        n_viable = len(self.sr71.viable)
+        self.assertGreater(n_viable, 0)
+        self.assertEqual(list(df["Status"][:n_viable]), ["✓ viable"] * n_viable)
+        self.assertEqual(df["Status"][n_viable], "⚠ marginal")
 
     def test_columns(self):
         df = candidates_frame(self.sr71.viable)
@@ -77,6 +79,20 @@ class TestCandidatesFrame(unittest.TestCase):
             self.assertIn(col, df.columns)
         self.assertNotIn("Soak (K)", df.columns)
         self.assertNotIn("Robustness", df.columns)
+
+    def test_relative_mass_column(self):
+        """Rows are ranked by part mass, so the table shows it: 1.00 on the
+        first row, a blank for not-viable rows."""
+        rows = self.sr71.viable + self.sr71.marginal + self.sr71.not_viable[:3]
+        df = candidates_frame(rows)
+        self.assertEqual(df["Relative mass"][0], 1.0)
+        for i, c in enumerate(rows):
+            if c.relative_mass is None:
+                self.assertTrue(pd.isna(df["Relative mass"][i]))
+            else:
+                self.assertEqual(df["Relative mass"][i], round(c.relative_mass, 2))
+        cols = list(df.columns)
+        self.assertEqual(cols.index("Relative mass"), cols.index("Density (kg/m³)") + 1)
 
     def test_strength_margin_is_capped(self):
         everything = self.sr71.viable + self.sr71.marginal + self.sr71.not_viable
@@ -98,7 +114,7 @@ class TestCandidatesFrame(unittest.TestCase):
         self.assertIn("Inconel X-750 (under heat shield)", names)
 
     def test_soak_column_only_for_short_flights(self):
-        rocket = _run_preset("collegiate_sounding_rocket.json").match
+        rocket = _run_preset("sounding_rocket_nose_cone.json").match
         df = candidates_frame(rocket.viable + rocket.marginal, show_soak=True)
         self.assertIn("Soak (K)", df.columns)
 
@@ -129,11 +145,16 @@ class TestFailureCounts(unittest.TestCase):
 class TestExplain(unittest.TestCase):
 
     def test_marginal_titanium_explains_the_worst_case(self):
-        match = _run("SR-71 Blackbird").match
-        ti64 = next(c for c in match.marginal if c.material.name == "Ti-6Al-4V")
-        text = "\n".join(explain(ti64, design_lifetime_hours=3000.0))
-        self.assertIn("625 K", text)        # its limit
-        self.assertIn("699 K", text)        # the worst case it misses (engine note)
+        # SR-71 leading edge (stagnation point, 676 K): Ti-5Al-2.5Sn
+        # clears the nominal temperature but not the +15 % worst case.
+        case = next(c for c in VALIDATION_CASES if c.vehicle == "SR-71 Blackbird")
+        match = run_session(
+            dataclasses.replace(case.envelope, component_location="stagnation"),
+            compile_pdf=False).match
+        ti = next(c for c in match.marginal if c.material.name == "Ti-5Al-2.5Sn")
+        text = "\n".join(explain(ti, design_lifetime_hours=3000.0))
+        self.assertIn("755 K", text)        # its limit
+        self.assertIn("777 K", text)        # the worst case it misses (engine note)
         self.assertIn("marginal", text)
 
     def test_creep_line_names_the_lifetime(self):
@@ -164,11 +185,11 @@ class TestStatusColour(unittest.TestCase):
 
     def test_styled_candidates_colours_status_cells_only(self):
         sr71 = _run("SR-71 Blackbird").match
-        df = candidates_frame(sr71.viable[:2])
+        rows = sr71.viable[:1] + sr71.marginal[:1]
+        df = candidates_frame(rows)
         html = styled_candidates(df).to_html()
         status_col = list(df.columns).index("Status")
-        self.assertEqual(_coloured_cells(html, "#17663a"),
-                         {(0, status_col), (1, status_col)})
+        self.assertEqual(_coloured_cells(html, "#17663a"), {(0, status_col)})
         for css in STATUS_CSS.values():
             colour = re.search(r"#[0-9a-f]{6}", css).group(0)
             columns = {col for _, col in _coloured_cells(html, colour)}
@@ -177,7 +198,7 @@ class TestStatusColour(unittest.TestCase):
     def test_soak_and_cost_are_nullable_integers(self):
         # A missing soak (no transient run) or cost (0 in the database)
         # must stay an integer column, not turn into floats like "373.0".
-        rocket = _run_preset("collegiate_sounding_rocket.json").match
+        rocket = _run_preset("sounding_rocket_nose_cone.json").match
         first, second = rocket.viable[0], rocket.viable[1]
         no_data = dataclasses.replace(
             second, transient_peak_backface_K=None,
@@ -201,19 +222,22 @@ if __name__ == "__main__":
 class TestRankingRule(unittest.TestCase):
     """The caption above the table states the order the rows are in."""
 
-    def test_mass_critical_categories_rank_lightest_first(self):
-        self.assertEqual(ranking_rule("aircraft"), "lightest first")
-        self.assertEqual(ranking_rule("general"), "smallest adequate margin first")
+    def test_names_the_part_the_ranking_weighs(self):
+        self.assertEqual(ranking_rule("panel_bending"),
+                         "lightest strength-limited panel first")
+        self.assertEqual(ranking_rule("tension"), "lightest tension member first")
+        self.assertEqual(ranking_rule("panel_stiffness"),
+                         "lightest stiffness-limited panel first")
 
     def test_says_when_ceramic_composites_are_moved_last(self):
         # Below Mach 5 the engine moves CMCs to the end of their list
-        # (MaterialCandidate.deprioritised), so "lightest first" alone
-        # would contradict the SR-71 table (C/SiC at 2,200 kg/m3 listed
-        # after Ti-6Al-4V at 4,430 kg/m3).
+        # (MaterialCandidate.deprioritised), so "lightest ... first" alone
+        # would contradict the SR-71 table (C/SiC listed after the
+        # titanium alloys although its panel would be lighter).
         self.assertEqual(
-            ranking_rule("aircraft", deprioritised=True),
-            "lightest first, except that ceramic-matrix composites "
-            "go last below Mach 5",
+            ranking_rule("panel_bending", deprioritised=True),
+            "lightest strength-limited panel first, except that "
+            "ceramic-matrix composites go last below Mach 5",
         )
 
     def test_marginal_definition(self):

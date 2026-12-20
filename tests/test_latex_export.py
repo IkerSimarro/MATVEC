@@ -130,12 +130,26 @@ class TestThermalDisclaimerRewrite(unittest.TestCase):
         """SR-71 (Mach 3.2) — disclaimer must mention both Mach branches."""
         tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
         # Mentions the M<5 recovery regime with explicit recovery factor
-        self.assertIn("r = 0.85", tex)
+        # (default location: stagnation point, r = 1)
+        self.assertIn("r = 1.00", tex)
         self.assertIn("recovery", tex.lower())
         # And mentions the Sutton-Graves branch positively (model selection,
         # not 'not applicable')
         self.assertIn("Sutton-Graves", tex)
         self.assertIn("radiative heating is neglected", tex)
+
+    def test_report_names_the_component_location(self):
+        stag, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
+        self.assertIn("stagnation point", stag)
+        self.assertNotIn("r = 0.85", stag)
+        physics = run_analysis(3.2, 25.0, 30600.0, 0.15, peak_g_load=2.5,
+                               component_location="panel")
+        match = match_materials(physics, vehicle_category="aircraft")
+        panel, _aux = generate_tex_source(physics, match, system_label="Test")
+        self.assertIn("r = 0.89", panel)
+        self.assertIn("skin panel", panel)
+        # The worked substitution uses the same factor
+        self.assertIn(r"1 + 0.89 \times", panel)
 
     def test_m_lt_5_disclaimer_uses_model_selection_framing(self):
         """The disclaimer should frame model choice as a selection rule."""
@@ -283,105 +297,25 @@ class TestTurbineLatexBranches(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
-# TestComponentZonesSection — per-zone recommendations section
+# TestNoPerZoneSection — the report screens one component; it no longer
+# re-screens invented zones with fixed multipliers.
 # ---------------------------------------------------------------------------
-class TestComponentZonesSection(unittest.TestCase):
-    """The new §9 'Per-Zone Material Recommendations' must render for every
-    propulsive/load-bearing category, contain the catalog zone names, and
-    cross-reference the whole-vehicle materials section as the calibration
-    anchor."""
+class TestNoPerZoneSection(unittest.TestCase):
 
-    def test_section_header_present_for_aircraft(self):
+    def test_report_has_no_per_zone_section(self):
+        for category in ("aircraft", "reentry", "hypersonic_missile", "general"):
+            with self.subTest(category=category):
+                tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, category)
+                self.assertNotIn("Per-Zone", tex)
+                self.assertNotIn("sec:component_zones", tex)
+
+    def test_stagnation_note_says_how_to_screen_a_cooler_part(self):
         tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
-        self.assertIn(r"\section{Per-Zone Material Recommendations}", tex)
-        self.assertIn(r"\label{sec:component_zones}", tex)
+        self.assertIn("set the component location to skin panel", tex)
 
-    def test_aircraft_zone_names_render(self):
-        """Every aircraft zone defined in CATEGORY_ZONES must appear in the PDF."""
-        from core.component_zones import CATEGORY_ZONES
-        tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
-        for zone in CATEGORY_ZONES["aircraft"]:
-            with self.subTest(zone=zone.name):
-                self.assertIn(zone.name, tex)
-
-    def test_reentry_zone_names_render(self):
-        from core.component_zones import CATEGORY_ZONES
-        tex, _, _ = _tex(20.0, 70.0, 500.0, 1.50, 8.0, "reentry")
-        for zone in CATEGORY_ZONES["reentry"]:
-            with self.subTest(zone=zone.name):
-                self.assertIn(zone.name, tex)
-
-    def test_hypersonic_missile_zone_names_render(self):
-        from core.component_zones import CATEGORY_ZONES
-        tex, _, _ = _tex(4.0, 20.0, 900.0, 0.08, 10.0, "hypersonic_missile")
-        for zone in CATEGORY_ZONES["hypersonic_missile"]:
-            with self.subTest(zone=zone.name):
-                self.assertIn(zone.name, tex)
-
-    def test_general_zone_names_render(self):
-        from core.component_zones import CATEGORY_ZONES
-        tex, _, _ = _tex(0.3, 5.0, 500.0, 0.5, 2.0, "general")
-        for zone in CATEGORY_ZONES["general"]:
-            with self.subTest(zone=zone.name):
-                self.assertIn(zone.name, tex)
-
-    def test_section_renders_subsections_for_each_zone(self):
-        """One \\subsection per zone (count must match the catalog)."""
-        from core.component_zones import CATEGORY_ZONES
-        tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
-        # The "Zone N:" prefix is unique to this section.
-        zone_subsection_count = tex.count(r"\subsection{Zone ")
-        self.assertEqual(zone_subsection_count, len(CATEGORY_ZONES["aircraft"]))
-
-    def test_section_includes_per_zone_temperature_and_sigma_rows(self):
-        tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
-        self.assertIn(r"$T_{\text{wall, zone}}$", tex)
-        self.assertIn(r"$\sigma_{\text{req, zone}}$", tex)
-
-    def test_section_cross_references_whole_vehicle_materials_section(self):
-        """The intro paragraph should refer back to §8 (Materials) as the
-        calibration anchor / worst-zone summary."""
-        tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
-        self.assertIn(r"\ref{sec:materials}", tex)
-
-    def test_thermal_disclaimer_forward_references_zones_for_recovery_branch(self):
-        """The M<5 thermal disclaimer should point forward to the per-zone section."""
-        tex, _, _ = _tex(3.2, 25.0, 30600.0, 0.15, 2.5, "aircraft")
-        self.assertIn(r"\ref{sec:component_zones}", tex)
-
-    def test_thermal_disclaimer_forward_references_zones_for_sutton_graves_branch(self):
-        """The M>=5 thermal disclaimer should also point forward to the zones."""
-        tex, _, _ = _tex(20.0, 70.0, 500.0, 1.50, 8.0, "reentry")
-        self.assertIn(r"\ref{sec:component_zones}", tex)
-
-    def test_section_omitted_for_unknown_category(self):
-        """A category not in CATEGORY_ZONES must not render a (broken) section.
-
-        We can't easily reach this branch via match_materials (which validates
-        category), but we can call the helper directly and confirm an empty
-        return string for an unknown key."""
-        from core.latex_export import _sec_component_zones
-        physics = _run(3.0, 20.0, 1000.0, 0.20, 2.0)
-        match = match_materials(physics, vehicle_category="aircraft")
-        # Replace the vehicle_category on a copy of match using dataclasses:
-        import dataclasses
-        bogus_match = dataclasses.replace(match, vehicle_category="not_a_real_category")
-        out = _sec_component_zones(physics, bogus_match)
-        self.assertEqual(out, "")
-
-    def test_section_renders_for_turbine_with_hot_section_override(self):
-        """Even with the turbine_inlet_override branch active in §4, the
-        component-zone section must render with the turbine zones."""
-        from core.api import apply_turbine_override
-        from core.component_zones import CATEGORY_ZONES
-        physics = _run(0.5, 0.0, 50.0, 0.05, g_load=1.0)
-        physics = apply_turbine_override(physics, 1400.0)
-        match = match_materials(physics, vehicle_category="turbine")
-        tex, _aux = generate_tex_source(physics, match, system_label="Turbine HPT")
-        self.assertIn(r"\label{sec:component_zones}", tex)
-        for zone in CATEGORY_ZONES["turbine"]:
-            with self.subTest(zone=zone.name):
-                self.assertIn(zone.name, tex)
+    def test_hypersonic_note_says_how_to_screen_a_cooler_part(self):
+        tex, _, _ = _tex(6.7, 30.0, 15196.0, 0.15, 3.0, "hypersonic_aircraft")
+        self.assertIn("enter that temperature as your own operating temperature", tex)
 
 
 # ---------------------------------------------------------------------------
@@ -556,7 +490,20 @@ class TestTransientHeatSection(unittest.TestCase):
 
 def _preset_tex(key):
     """The (tex, aux files) pair run_session builds for a canonical preset."""
-    session = CANONICAL_PRESETS[key]
+    return _session_tex(CANONICAL_PRESETS[key])
+
+
+def _own_numbers_session():
+    """The SR-71 example with the user's own temperature and stress."""
+    import dataclasses
+    return dataclasses.replace(
+        CANONICAL_PRESETS["SR-71 Blackbird"], operating_temp_K=500.0,
+        design_stress_MPa=220.0, factor_of_safety=1.25,
+        system_label="SR-71 own numbers")
+
+
+def _session_tex(session):
+    """The (tex, aux files) pair run_session builds for a session."""
     result = run_session(session, compile_pdf=False)
     return generate_tex_source(
         result.physics, result.match, session.system_label,
@@ -606,22 +553,36 @@ class TestReportTypesetting(unittest.TestCase):
         row = self._row("Kerosene / JP-7 (ref.) &")
         self.assertRegex(row, r"& \$[\d.]+ \\times 10\^\{\d+\}\$ \\\\$")
 
-    def test_score_column_is_not_called_a_margin(self):
-        """The last-but-one column is the ranking score. For ceramic
-        composites below Mach 5 it carries a -5 penalty, so calling it a
-        margin made materials that pass every check look like failures."""
+    def test_table_shows_relative_part_mass_not_a_score(self):
+        """Rows are ordered by part mass for the load case, so the table
+        shows that number; the old score no longer orders these rows."""
         self.assertNotIn(r"Min.\,Margin", self.tex)
-        self.assertNotIn("min. margin", self.tex)
-        self.assertIn(r"& SM\% & Score & Est.~Cost \\", self.tex)
-        self.assertIn("it is a ranking number, not a margin", self.tex)
+        self.assertIn(r"& SM\% & Rel.~mass & Est.~Cost \\", self.tex)
+        self.assertNotIn(r"& Score &", self.tex)
+        self.assertIn("lightest part first", self.tex)
+        self.assertIn(r"strength-limited panel in bending, $\rho/\sigma^{1/2}$",
+                      self.tex)
+
+    def test_first_row_has_relative_mass_one(self):
+        first = run_session(CANONICAL_PRESETS["SR-71 Blackbird"],
+                            compile_pdf=False).match.viable[0].material.name
+        self.assertRegex(self.tex, re.escape(first) + r" &[^\n]*& 1\.00 & ")
+
+    def test_inputs_table_lists_the_load_case(self):
+        self.assertIn(r"Load Case & Panel in bending, strength-limited \\", self.tex)
 
     def test_summary_names_the_top_ranked_material(self):
-        """viable[0] is the lightest pass for an aircraft, not the highest
-        score (Ti-6Al-2Sn-4Zr-2Mo scores higher than Ti-5Al-2.5Sn)."""
+        """The summary names viable[0], the engine's first-ranked
+        material, not the highest score."""
         self.assertNotIn("highest-scoring", self.tex)
+        first = run_session(CANONICAL_PRESETS["SR-71 Blackbird"],
+                            compile_pdf=False).match.viable[0].material.name
         self.assertIn(
-            r"The top-ranked viable material is \textbf{Ti-5Al-2.5Sn}",
+            rf"The top-ranked viable material is \textbf{{{first}}}",
             self.tex)
+
+    def test_inputs_table_lists_the_component_location(self):
+        self.assertIn(r"Component Location & Stagnation point \\", self.tex)
 
     def test_overstated_margin_note_sits_under_the_table(self):
         """C/SiC's structural margin is over 500 %, so it is flagged with a
@@ -643,6 +604,53 @@ _COMPILE_PRESETS = (
 )
 
 
+class TestOwnNumbersInTheReport(unittest.TestCase):
+    """With the user's own temperature and stress the report says so and
+    does not print the flight-condition derivations it did not use."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tex, _aux = _session_tex(_own_numbers_session())
+
+    def test_inputs_table_lists_the_own_numbers(self):
+        self.assertIn(r"Operating Temperature (your input) & 500\,K ($\pm 5\%$) \\", self.tex)
+        self.assertIn(r"Design Stress (your input) & 220.0\,MPa $\times$ 1.25 \\", self.tex)
+
+    def test_thermal_section_uses_the_input(self):
+        self.assertIn("Operating temperature from your own analysis", self.tex)
+        self.assertNotIn("Recovery Temperature Model", self.tex)
+
+    def test_summary_gives_the_input_band(self):
+        self.assertIn(r"uncertainty range 475--525\,K, $\pm5\%$)", self.tex)
+
+    def test_screening_basis_names_the_input(self):
+        self.assertIn("Screening basis: the operating temperature you entered", self.tex)
+        self.assertNotIn("On the two $\\sigma_{\\text{req}}$ values", self.tex)
+
+    def test_methodology_describes_the_inputs_not_the_models(self):
+        self.assertIn(r"\subsection{Thermal Input}", self.tex)
+        self.assertIn(r"\subsection{Structural Input}", self.tex)
+        self.assertNotIn(r"\subsection{Structural Model}", self.tex)
+
+    def test_structural_section_uses_the_input(self):
+        self.assertIn("Design stress from your own analysis", self.tex)
+        self.assertIn(r"1.25 \times 220.0", self.tex)
+        self.assertIn(r"275.0\;\text{MPa}", self.tex)
+        self.assertNotIn(r"\textbf{1.\ Inertial Load:}", self.tex)
+
+
+class TestSkinPanelInTheReport(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        import dataclasses
+        cls.tex, _aux = _session_tex(dataclasses.replace(
+            CANONICAL_PRESETS["SR-71 Blackbird"], component_location="panel"))
+
+    def test_screening_basis_names_the_skin_panel(self):
+        self.assertIn("Screening basis: the skin-panel recovery temperature", self.tex)
+
+
 @unittest.skipUnless(_PDFLATEX, "pdflatex not on PATH")
 class TestReportCompilesCleanly(unittest.TestCase):
     """pdflatex runs in nonstop mode, so a LaTeX error still gives a PDF,
@@ -652,6 +660,7 @@ class TestReportCompilesCleanly(unittest.TestCase):
     def setUpClass(cls):
         cls.logs = {key: _compile_log(*_preset_tex(key))
                     for key in _COMPILE_PRESETS}
+        cls.logs["own numbers"] = _compile_log(*_session_tex(_own_numbers_session()))
 
     def test_no_latex_errors(self):
         for key, log in self.logs.items():

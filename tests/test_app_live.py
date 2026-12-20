@@ -3,12 +3,12 @@ Live tests for app.py through Streamlit's AppTest harness.
 
 Page layout under test (no sidebar):
   * Header: kicker line, system label, the example's description.
-  * Example chips (SR-71 Blackbird loaded on the first visit), then the
+  * Example chips (Mach 3.2 leading edge loaded on the first visit), then the
     "Flight envelope" bar: vehicle category and the main inputs, a summary
     line and the "More inputs" button that opens a window with the other
     inputs, the sensitivity sweep and save / load.
   * Verdict strip, materials table, then the detail tabs
-    Physics & equations | Per-zone | Trade-offs | Export.
+    Physics & equations | Trade-offs | Export.
 
 Run: python -m pytest tests/test_app_live.py -q
 """
@@ -26,7 +26,7 @@ _APP_PATH = str(Path(__file__).resolve().parent.parent / "app.py")
 from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from ui.export import show_export  # noqa: E402
-from ui.state import BUNDLED_PLACEHOLDER, PRESETS_DIR  # noqa: E402
+from ui.state import BUNDLED_PLACEHOLDER, PRESETS_DIR, bundled_presets  # noqa: E402
 from core.session import json_to_session  # noqa: E402
 
 
@@ -102,14 +102,42 @@ class TestEnvelopeBarSmoke(unittest.TestCase):
     def test_example_chips_load_sr71_on_first_visit(self):
         at = _run_default()
         chips = at.pills(key="bundled_example_select")
-        self.assertEqual(chips.value, "SR-71 Blackbird")
+        self.assertEqual(chips.value, "Mach 3.2 leading edge")
         self.assertEqual(_safe_get(at.session_state, "mach"), 3.2)
 
     def test_example_chips_load_concorde(self):
         at = _run_default()
-        at.pills(key="bundled_example_select").set_value("Concorde").run()
+        at.pills(key="bundled_example_select").set_value("Mach 2 airliner skin").run()
         self.assertEqual(list(at.exception), [])
-        self.assertEqual(at.title[0].value, "Concorde")
+        self.assertEqual(at.title[0].value, "Mach 2 airliner skin")
+
+    def test_component_location_defaults_to_the_stagnation_point(self):
+        at = _run_default()
+        control = at.segmented_control(key="component_location")
+        self.assertEqual(control.value, "stagnation")
+        labels = [m.label for m in at.metric]
+        self.assertIn("Stagnation-point temperature", labels)
+
+    def test_switching_to_skin_panel_reruns_the_screen(self):
+        at = _run_default()
+        at.segmented_control(key="component_location").set_value("panel").run()
+        self.assertEqual(list(at.exception), [])
+        temperature = next(m for m in at.metric if m.label == "Skin-panel temperature")
+        self.assertEqual(temperature.value, "626 K")
+        # The leading-edge example screens a stagnation point, so this is an edit.
+        self.assertEqual(at.title[0].value, "Mach 3.2 leading edge (edited)")
+
+    def test_load_case_defaults_to_a_strength_limited_panel(self):
+        at = _run_default()
+        self.assertEqual(at.segmented_control(key="load_case").value, "panel_bending")
+        self.assertIn("lightest strength-limited panel first", _page_text(at))
+
+    def test_switching_load_case_reranks_the_screen(self):
+        at = _run_default()
+        at.segmented_control(key="load_case").set_value("tension").run()
+        self.assertEqual(list(at.exception), [])
+        self.assertIn("lightest tension member first", _page_text(at))
+        self.assertEqual(at.title[0].value, "Mach 3.2 leading edge (edited)")
 
     def test_custom_then_example_again_reloads_it(self):
         """Picking Custom envelope and then the same example again must
@@ -118,7 +146,7 @@ class TestEnvelopeBarSmoke(unittest.TestCase):
         at.session_state["design_lifetime_hours"] = 42.0
         at.pills(key="bundled_example_select").set_value(BUNDLED_PLACEHOLDER).run()
         self.assertEqual(_safe_get(at.session_state, "design_lifetime_hours"), 42.0)
-        at.pills(key="bundled_example_select").set_value("SR-71 Blackbird").run()
+        at.pills(key="bundled_example_select").set_value("Mach 3.2 leading edge").run()
         self.assertEqual(_safe_get(at.session_state, "design_lifetime_hours"), 3000.0)
 
     def test_deselected_chip_means_custom(self):
@@ -148,12 +176,40 @@ class TestBundledExampleLoadingLive(unittest.TestCase):
 
     PRESETS = [
         # (display_label, expected_alt, expected_mass, expected_category)
-        # Two validation-anchored (SR-71, Concorde) + one audience-
-        # relevant (Collegiate Sounding Rocket, NOT in VALIDATION.md).
-        ("SR-71 Blackbird",                25.0, 30600.0, "aircraft"),
-        ("Concorde",                       18.0, 78000.0, "aircraft"),
-        ("Collegiate Sounding Rocket",      9.0,    30.0, "general"),
+        # One component at one flight condition each: the SR-71 cruise
+        # (leading edge and skin panel), Concorde's cruise (skin panel)
+        # and a student competition rocket (nose cone).
+        ("Mach 3.2 leading edge",      25.0, 30600.0, "aircraft"),
+        ("Mach 3.2 skin panel",        25.0, 30600.0, "aircraft"),
+        ("Mach 2 airliner skin",       18.0, 78000.0, "aircraft"),
+        ("Sounding-rocket nose cone",   9.0,    30.0, "general"),
     ]
+
+    def test_examples_are_components_with_their_location(self):
+        expected = {
+            "Mach 3.2 leading edge": "stagnation",
+            "Mach 3.2 skin panel": "panel",
+            "Mach 2 airliner skin": "panel",
+            "Sounding-rocket nose cone": "stagnation",
+        }
+        presets = bundled_presets()
+        self.assertEqual(set(presets), set(expected))
+        for label, location in expected.items():
+            self.assertEqual(presets[label].component_location, location, label)
+
+    def test_example_notes_give_the_historical_context(self):
+        """The real vehicles used materials MATVEC does not hold; the notes
+        say so instead of implying the screen reproduces them."""
+        presets = bundled_presets()
+        self.assertIn("Ti-13V-11Cr-3Al", presets["Mach 3.2 leading edge"].notes)
+        self.assertIn("not in MATVEC's database", presets["Mach 3.2 leading edge"].notes)
+        self.assertIn("RR58", presets["Mach 2 airliner skin"].notes)
+
+    def test_default_example_is_the_leading_edge(self):
+        at = _run_default()
+        self.assertEqual(at.pills(key="bundled_example_select").value,
+                         "Mach 3.2 leading edge")
+        self.assertIn("Ti-13V-11Cr-3Al", _page_text(at))
 
     def test_each_bundled_example_propagates(self):
         for label, expected_alt, expected_mass, expected_cat in self.PRESETS:
@@ -183,12 +239,12 @@ class TestBundledExampleLoadingLive(unittest.TestCase):
                 self.assertEqual(at.title[0].value, label)
 
     def test_system_label_propagates_for_sr71(self):
-        """Loading the SR-71 bundled preset should set system_label
-        to 'SR-71 Blackbird' (the JSON's system_label field)."""
-        at = _run_with_bundled_example("SR-71 Blackbird")
+        """Loading a bundled example sets system_label to the JSON's
+        system_label field."""
+        at = _run_with_bundled_example("Mach 3.2 leading edge")
         self.assertEqual(
             _safe_get(at.session_state, "system_label"),
-            "SR-71 Blackbird",
+            "Mach 3.2 leading edge",
         )
 
 
@@ -254,7 +310,7 @@ class TestGoverningEquations(unittest.TestCase):
 # ---------------------------------------------------------------------------
 class TestPageLayout(unittest.TestCase):
 
-    EXPECTED_TAB_LABELS = ["Physics & equations", "Per-zone", "Trade-offs", "Export"]
+    EXPECTED_TAB_LABELS = ["Physics & equations", "Trade-offs", "Export"]
 
     def test_detail_tabs_present(self):
         at = _run_default()
@@ -277,27 +333,27 @@ class TestPageLayout(unittest.TestCase):
 
     def test_header_shows_kicker_title_and_notes(self):
         at = _run_default()
-        self.assertEqual(at.title[0].value, "SR-71 Blackbird")
+        self.assertEqual(at.title[0].value, "Mach 3.2 leading edge")
         self.assertTrue(any("concept-phase materials screening" in m.value
                             for m in at.markdown))
-        self.assertTrue(any("Lockheed SR-71" in c.value for c in at.caption))
+        self.assertTrue(any("SR-71" in c.value for c in at.caption))
 
     def test_title_says_edited_once_an_input_changes(self):
         """The title must not claim the example's name for other values."""
         at = _run_default()
         at.number_input(key="mach").set_value(3.0).run()
         self.assertEqual(list(at.exception), [])
-        self.assertEqual(at.title[0].value, "SR-71 Blackbird (edited)")
+        self.assertEqual(at.title[0].value, "Mach 3.2 leading edge (edited)")
         at.number_input(key="mach").set_value(3.2).run()
-        self.assertEqual(at.title[0].value, "SR-71 Blackbird")
+        self.assertEqual(at.title[0].value, "Mach 3.2 leading edge")
 
     def test_custom_chip_drops_the_example_name(self):
         at = _run_default()
         at.pills(key="bundled_example_select").set_value(BUNDLED_PLACEHOLDER).run()
         self.assertEqual(list(at.exception), [])
         self.assertEqual(at.title[0].value, "Custom envelope")
-        at.pills(key="bundled_example_select").set_value("Concorde").run()
-        self.assertEqual(at.title[0].value, "Concorde")
+        at.pills(key="bundled_example_select").set_value("Mach 2 airliner skin").run()
+        self.assertEqual(at.title[0].value, "Mach 2 airliner skin")
 
     def test_no_material_survives_message(self):
         """A turbine hot section at 2,500 K leaves no viable or marginal
@@ -317,8 +373,8 @@ class TestPageLayout(unittest.TestCase):
         self.assertNotIn("Mach", labels)
         self.assertIn("= Mach 3.2", _page_text(at))
         temperature = next(m for m in at.metric
-                           if m.label == "Nose / leading-edge temperature")
-        self.assertEqual(temperature.value, "607 K")  # as SR-71 at Mach 3.2
+                           if m.label == "Stagnation-point temperature")
+        self.assertEqual(temperature.value, "676 K")  # as SR-71 at Mach 3.2
 
     def test_switching_speed_unit_keeps_the_speed(self):
         """Mach 3.20 shown in km/h is 3,438 km/h, not a default value, and
@@ -330,10 +386,10 @@ class TestPageLayout(unittest.TestCase):
         self.assertEqual(list(at.exception), [])
         self.assertEqual(round(_safe_get(at.session_state, "speed_kmh")), 3438)
         self.assertIn("= Mach 3.20", _page_text(at))
-        self.assertEqual(at.title[0].value, "SR-71 Blackbird")  # not "(edited)"
+        self.assertEqual(at.title[0].value, "Mach 3.2 leading edge")  # not "(edited)"
         temperature = next(m for m in at.metric
-                           if m.label == "Nose / leading-edge temperature")
-        self.assertEqual(temperature.value, "607 K")
+                           if m.label == "Stagnation-point temperature")
+        self.assertEqual(temperature.value, "676 K")
         at.button(key="open_more_inputs").click().run()
         at.radio(key="vel_mode").set_value("Mach").run()
         at.button(key="apply_more_inputs").click().run()
@@ -379,17 +435,57 @@ class TestPageLayout(unittest.TestCase):
         are not overwritten by the same file on the next run."""
         at = _run_default()
         at.button(key="open_more_inputs").click().run()
-        concorde = (PRESETS_DIR / "concorde.json").read_bytes()
+        concorde = (PRESETS_DIR / "mach_2_airliner_skin.json").read_bytes()
         at.file_uploader(key="session_json_upload").upload(
-            "concorde.json", concorde, "application/json").run()
+            "mach_2_airliner_skin.json", concorde, "application/json").run()
         self.assertEqual(list(at.exception), [])
         self.assertEqual(_safe_get(at.session_state, "mass_kg"), 78000.0)
         self.assertEqual(_safe_get(at.session_state, "bundled_example_select"),
                          BUNDLED_PLACEHOLDER)
-        self.assertEqual(at.title[0].value, "Concorde")
+        self.assertEqual(at.title[0].value, "Mach 2 airliner skin")
         at.number_input(key="mass_kg").set_value(70000.0).run()
         at.run()
         self.assertEqual(_safe_get(at.session_state, "mass_kg"), 70000.0)
+
+    def test_json_with_a_skin_panel_sets_the_location(self):
+        import dataclasses
+        from core.session import session_to_json
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        concorde = json_to_session((PRESETS_DIR / "mach_2_airliner_skin.json").read_text(encoding="utf-8"))
+        panel = session_to_json(dataclasses.replace(concorde, component_location="panel"))
+        at.file_uploader(key="session_json_upload").upload(
+            "panel.json", panel.encode("utf-8"), "application/json").run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(at.segmented_control(key="component_location").value, "panel")
+        self.assertIn("Skin-panel temperature", [m.label for m in at.metric])
+
+    def test_json_with_a_load_case_sets_the_control(self):
+        import dataclasses
+        from core.session import session_to_json
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        concorde = json_to_session((PRESETS_DIR / "mach_2_airliner_skin.json").read_text(encoding="utf-8"))
+        tension = session_to_json(dataclasses.replace(concorde, load_case="tension"))
+        at.file_uploader(key="session_json_upload").upload(
+            "tension.json", tension.encode("utf-8"), "application/json").run()
+        self.assertEqual(list(at.exception), [])
+        self.assertEqual(at.segmented_control(key="load_case").value, "tension")
+
+    def test_own_numbers_in_the_window_change_the_screen(self):
+        at = _run_default()
+        at.button(key="open_more_inputs").click().run()
+        at.checkbox(key="use_own_temp").check().run()
+        at.number_input(key="own_temp_K").set_value(500.0).run()
+        at.checkbox(key="use_own_stress").check().run()
+        at.number_input(key="design_stress_MPa").set_value(220.0).run()
+        at.button(key="apply_more_inputs").click().run()
+        self.assertEqual(list(at.exception), [])
+        temperature = next(m for m in at.metric if m.label == "Operating temperature")
+        self.assertEqual(temperature.value, "500 K")
+        self.assertIn("Design stress (your input)", [m.label for m in at.metric])
+        self.assertEqual(at.title[0].value, "Mach 3.2 leading edge (edited)")
+        self.assertIn("your T 500 K", _page_text(at))
 
     def test_no_sliders_in_window(self):
         at = _run_default()
@@ -401,14 +497,14 @@ class TestPageLayout(unittest.TestCase):
 
     def test_verdict_strip_metrics(self):
         labels = [m.label for m in _run_default().metric]
-        for label in ("Nose / leading-edge temperature", "Viable materials",
+        for label in ("Stagnation-point temperature", "Viable materials",
                       "Main reason for rejection"):
             self.assertIn(label, labels)
 
     def test_turbine_verdict_shows_hot_section_input(self):
         labels = [m.label for m in _run_with_category_override("turbine").metric]
         self.assertIn("Hot-section metal temperature", labels)
-        self.assertNotIn("Nose / leading-edge temperature", labels)
+        self.assertNotIn("Stagnation-point temperature", labels)
 
     def test_results_table_is_a_dataframe(self):
         table = _run_default().dataframe[0].value
@@ -441,7 +537,12 @@ class TestPageLayout(unittest.TestCase):
         at.session_state["sens_n_samples"] = 3
         at.run()
         self.assertEqual(list(at.exception), [])
-        self.assertIn("Smallest margin, Ti-5Al-2.5Sn", [m.label for m in at.metric])
+        # The headline is for the first-ranked material of the default
+        # example (the Mach 3.2 leading edge).
+        from core.api import run_session
+        sr71 = json_to_session((PRESETS_DIR / "mach_3_2_leading_edge.json").read_text(encoding="utf-8"))
+        first = run_session(sr71, compile_pdf=False).match.viable[0].material.name
+        self.assertIn(f"Smallest margin, {first}", [m.label for m in at.metric])
         self.assertTrue(any(
             "Smaller of thermal margin ÷ wall temperature and strength margin"
             in c.value for c in at.caption))
@@ -465,34 +566,17 @@ class TestPageLayout(unittest.TestCase):
         self.assertIn("Build PDF report", labels)
         self.assertIn("Build LaTeX source", labels)
 
+    def test_export_tab_offers_the_verification_matrix(self):
+        at = _run_default()
+        buttons = at.get("download_button")
+        labels = [b.proto.label for b in buttons]
+        self.assertIn("Download verification matrix (CSV)", labels)
+        self.assertIn("One row per material and requirement", _page_text(at))
+
     def test_fuel_and_infrared_cards_removed(self):
         text = _page_text(_run_default())
         for gone in ("Kerosene", "Radiated Power", "Peak wavelength", "Kinetic Energy"):
             self.assertNotIn(gone, text)
-
-
-# ---------------------------------------------------------------------------
-# TestComponentZonesLive — the Per-zone tab re-screens each vehicle zone
-# with its own local temperature and stress.
-# ---------------------------------------------------------------------------
-class TestComponentZonesLive(unittest.TestCase):
-
-    def test_per_zone_tab_shows_every_aircraft_zone(self):
-        from core.component_zones import CATEGORY_ZONES
-
-        at = _run_with_bundled_example("SR-71 Blackbird")
-        self.assertEqual(list(at.exception), [])
-        text = _page_text(at)
-        for zone in CATEGORY_ZONES["aircraft"]:
-            self.assertIn(zone.name, text)
-
-    def test_per_zone_metrics_are_labelled_local(self):
-        at = _run_with_bundled_example("SR-71 Blackbird")
-        labels = [m.label for m in at.metric]
-        self.assertIn("Local wall temperature", labels)
-        self.assertIn("Stress factor", labels)
-        # The steel-reference stress is not what decides a zone's verdict.
-        self.assertNotIn("Local required stress", labels)
 
 
 # ---------------------------------------------------------------------------
@@ -530,24 +614,24 @@ class TestCreepBannerLive(unittest.TestCase):
         self.assertIn("temperature each material is checked at", self._info(at))
 
     def test_concorde_preset_shows_creep_banner(self):
-        at = _run_with_bundled_example("Concorde")
+        at = _run_with_bundled_example("Mach 2 airliner skin")
         self.assertEqual(list(at.exception), [])
         self.assertIn("Lifecycle screening active", self._info(at))
         self.assertIn("Creep", at.dataframe[0].value.columns)
 
     def test_collegiate_sounding_rocket_does_not_show_creep_banner(self):
-        at = _run_with_bundled_example("Collegiate Sounding Rocket")
+        at = _run_with_bundled_example("Sounding-rocket nose cone")
         self.assertEqual(list(at.exception), [])
         self.assertNotIn("Lifecycle screening active", self._info(at))
 
     def test_collegiate_sounding_rocket_shows_transient_banner(self):
-        at = _run_with_bundled_example("Collegiate Sounding Rocket")
+        at = _run_with_bundled_example("Sounding-rocket nose cone")
         self.assertEqual(list(at.exception), [])
         self.assertIn("Transient screening active", self._info(at))
         self.assertIn("Soak (K)", at.dataframe[0].value.columns)
 
     def test_concorde_does_not_show_transient_banner(self):
-        at = _run_with_bundled_example("Concorde")
+        at = _run_with_bundled_example("Mach 2 airliner skin")
         self.assertEqual(list(at.exception), [])
         self.assertNotIn("Transient screening active", self._info(at))
         self.assertNotIn("Soak (K)", at.dataframe[0].value.columns)
@@ -575,7 +659,7 @@ class TestBundledPresetDirectStaging(unittest.TestCase):
         # should observe the choice, find the matching JSON, and
         # write design_lifetime_hours + panel_thickness_mm directly.
         at = AppTest.from_file(_APP_PATH, default_timeout=60)
-        at.session_state["bundled_example_select"] = "SR-71 Blackbird"
+        at.session_state["bundled_example_select"] = "Mach 3.2 leading edge"
         at.run()
         self.assertEqual(
             _safe_get(at.session_state, "design_lifetime_hours"),
@@ -600,8 +684,8 @@ class TestBundledPresetDirectStaging(unittest.TestCase):
         the stager must NOT re-apply preset values — otherwise manual
         widget edits would be clobbered on the next rerun."""
         at = AppTest.from_file(_APP_PATH, default_timeout=60)
-        at.session_state["bundled_example_select"] = "SR-71 Blackbird"
-        at.session_state["_last_bundled_loaded"] = "SR-71 Blackbird"
+        at.session_state["bundled_example_select"] = "Mach 3.2 leading edge"
+        at.session_state["_last_bundled_loaded"] = "Mach 3.2 leading edge"
         # Simulate the user having edited the lifetime AFTER the
         # preset loaded; the gate should preserve their edit.
         at.session_state["design_lifetime_hours"] = 42.0

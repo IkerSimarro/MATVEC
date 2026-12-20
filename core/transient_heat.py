@@ -30,7 +30,11 @@ with:
     with the hot-wall-corrected Sutton-Graves flux
       q_conv = q_SG,cold · (T_rec - T(0,t)) / (T_rec - T_amb)
     so heating stops as the surface reaches the recovery temperature
-    T_rec = T_amb · (1 + r (γ-1)/2 M²), r = 0.85.
+    T_rec = T_amb · (1 + r (γ-1)/2 M²), with r = 1 at a stagnation
+    point and r = 0.89 on a skin panel. The flux itself is the
+    stagnation-point value either way, so a panel heats up faster
+    than it would in flight (conservative) but levels off at its own
+    recovery temperature.
   * **Cold face (x = L)**: insulated (worst case)
       ∂T/∂x|_{x=L} = 0
 
@@ -78,7 +82,7 @@ from typing import Sequence
 
 from .materials_db import MaterialEntry
 from .physics_engine import (
-    GAMMA_AIR, R_AIR, SIGMA_SB, C_SUTTON_GRAVES, RECOVERY_FACTOR,
+    GAMMA_AIR, R_AIR, SIGMA_SB, C_SUTTON_GRAVES, RECOVERY_FACTOR_STAGNATION,
     _isa_atmosphere,
 )
 
@@ -157,6 +161,7 @@ def integrate_panel(
     fallback_alt_km: float = 0.0,
     n_nodes: int = DEFAULT_N_NODES,
     method: str = "auto",
+    recovery_factor: float = RECOVERY_FACTOR_STAGNATION,
 ) -> TransientHeatResult:
     """Peak surface, mid-plane and back-face temperatures of a panel
     heated on one face over a flight (1D conduction, insulated back).
@@ -187,6 +192,10 @@ def integrate_panel(
         Through-thickness grid points, >= 3.
     method : str, default "auto"
         ``"explicit"`` / ``"implicit"`` / ``"auto"``.
+    recovery_factor : float, default 1.0
+        Recovery factor r of the temperature the surface levels off at:
+        1.0 at a stagnation point, 0.89 on a skin panel
+        (``physics_engine.recovery_factor``).
 
     Returns
     -------
@@ -317,7 +326,7 @@ def integrate_panel(
         mach, alt_km = _interp_profile(profile, t)
         T_amb, _p_atm, rho_atm = _isa_atmosphere(alt_km)
         q_cold = _stagnation_heat_flux_coldwall(rho_atm, mach, R_n_m, T_amb)
-        T_rec  = _recovery_temp(T_amb, mach)
+        T_rec  = _recovery_temp(T_amb, mach, recovery_factor)
         # Hot-wall correction: q_conv depends on current surface
         # temperature, so we recompute it each step against the
         # current T_surf.
@@ -470,15 +479,16 @@ def _hot_wall_heat_flux(
     return q_cold * ratio
 
 
-def _recovery_temp(T_amb: float, mach: float) -> float:
-    """Recovery / adiabatic-wall temperature with turbulent BL
-    recovery factor r=0.85. Used as the asymptotic surface
-    temperature the solver radiates toward."""
+def _recovery_temp(
+    T_amb: float, mach: float, r: float = RECOVERY_FACTOR_STAGNATION
+) -> float:
+    """Recovery / adiabatic-wall temperature T_amb (1 + r (γ-1)/2 M²)
+    with recovery factor r (1 at a stagnation point, 0.89 on a skin
+    panel). Used as the asymptotic surface temperature the solver
+    heats toward."""
     if mach <= 0.0 or T_amb <= 0.0:
         return T_amb
-    return T_amb * (
-        1.0 + RECOVERY_FACTOR * (GAMMA_AIR - 1.0) / 2.0 * mach * mach
-    )
+    return T_amb * (1.0 + r * (GAMMA_AIR - 1.0) / 2.0 * mach * mach)
 
 
 def _step_explicit(

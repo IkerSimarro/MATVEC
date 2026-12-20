@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import streamlit as st
 
-from ui.charts import margin_map
+from core.physics_engine import recovery_factor
+from ui.charts import LOCATION_TEMPERATURE_LABEL, margin_map
 from ui.materials_table import failure_counts, ranking_rule
 from ui.setup_form import CATEGORY_NOTES
 
@@ -20,12 +21,22 @@ def wall_temperature_summary(physics) -> tuple[str, str, str]:
     if th.thermal_source == "turbine_inlet_override":
         return ("Hot-section metal temperature", f"{th.T_wall_K:.0f} K",
                 f"Your input, {band} band (±5 %); aerodynamic heating not used.")
+    if th.thermal_source == "user_input":
+        pct = (th.T_wall_max_K / th.T_wall_K - 1.0) * 100.0
+        return ("Operating temperature", f"{th.T_wall_K:.0f} K",
+                f"Your input, {band} band (±{pct:.0f} %); flight-condition "
+                f"model not used.")
     if th.uses_recovery_model:
-        model = "recovery temperature (Mach < 5), ±15 %"
+        r = recovery_factor(th.component_location)
+        model = f"recovery temperature, recovery factor {r:.2f} (Mach < 5), ±15 %"
+    elif th.panel_uses_stagnation_value:
+        model = ("stagnation-point value (no skin-panel model at Mach ≥ 5, "
+                 "so this is conservative): Sutton–Graves heat flux ±20 %, "
+                 "radiative equilibrium")
     else:
         model = "Sutton–Graves heat flux ±20 %, radiative equilibrium (Mach ≥ 5)"
-    return ("Nose / leading-edge temperature", f"{th.T_wall_K:.0f} K",
-            f"Band {band}: {model}.")
+    return (LOCATION_TEMPERATURE_LABEL[th.component_location],
+            f"{th.T_wall_K:.0f} K", f"Band {band}: {model}.")
 
 
 def main_failure(result) -> tuple[str, int] | None:
@@ -42,7 +53,7 @@ def top_candidate_sentence(result, vehicle_category: str) -> str | None:
         return None
     c = ranked[0]
     return (
-        f"First in the ranking ({ranking_rule(vehicle_category)}): "
+        f"First in the ranking ({ranking_rule(result.load_case)}): "
         f"**{c.material.name}**, {c.overall_status}. Limit "
         f"{c.thermal_ceiling_K:.0f} K ({c.thermal_margin_K:+.0f} K), "
         f"density {c.material.density_kgm3:,.0f} kg/m³."

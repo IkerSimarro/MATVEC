@@ -12,7 +12,7 @@ const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const SCENES = [
   ['hook', 0, 6.5], ['title', 6.5, 10.5], ['describe', 10.5, 19.5],
   ['physics', 19.5, 28.5], ['funnel', 28.5, 43.5], ['results', 43.5, 52],
-  ['history', 52, 57.2], ['end', 57.2, 60],
+  ['flight', 52, 57.2], ['end', 57.2, 60],
 ];
 const FADE = 0.35;
 window.DURATION = 60;
@@ -46,11 +46,11 @@ $('hook-bandlabel').style.left = `${xOf(D.band_K[0])}px`;
 $('hook-bandlabel').textContent =
   `${D.band_K[0]}–${D.band_K[1]} K: model uncertainty, ±15 %`;
 
-// 01: the envelope, as typed into the bar.
+// 01: the component and its flight condition, as set in the bar.
 const ENVELOPE = [
-  ['Speed', 'Mach 3.2', ''], ['Altitude', '25', 'km'], ['Mass', '30,600', 'kg'],
-  ['Nose radius', '0.15', 'm'], ['Peak load', '2.5', 'g'], ['Flight', '5,400', 's'],
-  ['Vehicle', 'Aircraft', ''],
+  ['Component', 'Leading edge', ''], ['Speed', 'Mach 3.2', ''], ['Altitude', '25', 'km'],
+  ['Mass', '30,600', 'kg'], ['Peak load', '2.5', 'g'], ['Design life', fmt(D.lifetime_h), 'h'],
+  ['Load case', 'Panel', 'strength-limited'],
 ];
 const list = $('describe-list');
 for (const [k, v, u] of ENVELOPE) {
@@ -63,17 +63,17 @@ const rows01 = [...list.children];
 
 // 01: the app frame and its screenshots, scaled to the frame width.
 const FRAME = { x: 660, y: 290, w: 1140 };
-const s01 = FRAME.w / C.top_sr71.width;
-const contentH = C.top_sr71.height * s01;
+const s01 = FRAME.w / C.top_after.width;
+const contentH = C.top_after.height * s01;
 const frame = $('describe-frame');
 Object.assign(frame.style, { left: `${FRAME.x}px`, top: `${FRAME.y}px`,
   width: `${FRAME.w}px`, height: `${contentH + 40}px` });
-for (const id of ['img-concorde', 'img-sr71']) {
-  $(id).style.width = `${C.top_sr71.width * s01}px`;
+for (const id of ['img-before', 'img-after']) {
+  $(id).style.width = `${C.top_after.width * s01}px`;
 }
-const inContent = (b) => ({ x: (b.x + b.width / 2 - C.top_sr71.x) * s01,
-                            y: (b.y + b.height / 2 - C.top_sr71.y) * s01 });
-const chipAt = inContent(C.chip_sr71);
+const inContent = (b) => ({ x: (b.x + b.width / 2 - C.top_after.x) * s01,
+                            y: (b.y + b.height / 2 - C.top_after.y) * s01 });
+const chipAt = inContent(C.chip_example);
 const moreAt = inContent(C.more_button);
 const startAt = { x: FRAME.w * 0.82, y: contentH * 0.95 };
 $('describe-cap').style.left = `${FRAME.x}px`;
@@ -88,22 +88,22 @@ $('describe-cap2').style.left = `${MORE.x}px`;
 $('describe-cap2').style.top = `${MORE.y + C.dialog.height * sMore + 22}px`;
 const focus = $('describe-focus');
 Object.assign(focus.style, {
-  left: `${MORE.x + (C.lifetime_box.x - C.dialog.x) * sMore - 6}px`,
-  top: `${MORE.y + (C.lifetime_box.y - C.dialog.y) * sMore - 6}px`,
-  width: `${C.lifetime_box.width * sMore + 12}px`,
-  height: `${C.lifetime_box.height * sMore + 12}px` });
+  left: `${MORE.x + (C.own_numbers.x - C.dialog.x) * sMore - 8}px`,
+  top: `${MORE.y + (C.own_numbers.y - C.dialog.y) * sMore - 8}px`,
+  width: `${C.own_numbers.width * sMore + 16}px`,
+  height: `${C.own_numbers.height * sMore + 16}px` });
 
-// 02: the four models.
+// 02: the models, then the ranking.
 const MODELS = [
-  ['Aerodynamic heating', 'ISA 0–86 km · recovery temperature below Mach 5 · Sutton–Graves above',
+  ['Wall temperature', 'Recovery factor 1 at a stagnation point, 0.89 on a skin panel · Sutton–Graves from Mach 5',
    { n: D.wall_K, from: Math.round(D.ambient_K), unit: 'K' }],
   ['Required stress', '1.5 × (inertial + dynamic pressure) + thermal stress · 14 CFR 25.303',
    { n: D.top.sigma_req_MPa, from: 0, unit: 'MPa', note: `needed by ${D.top.name}` }],
   ['Creep over the design life',
    `Larson–Miller · catches alloys that survive one flight but not ${fmt(D.lifetime_h)} h`,
    { n: D.lifetime_h, from: 0, unit: 'h' }],
-  ['Transient heat soak', '1D finite-difference solve through the panel',
-   { text: 'for flights under 300 s' }],
+  ['Ranked by part mass', 'Ashby index for the load case · ρ/√σ for a strength-limited panel',
+   { text: 'lightest first' }],
 ];
 const rowsEl = $('physics-rows');
 MODELS.forEach(([t, s, v], i) => {
@@ -134,6 +134,11 @@ const STEP = {
   viable: { at: 9.9, color: 'var(--viable)', strike: false, cap: 'Pass every check: viable' },
 };
 const ORDER = ['filtered', 'thermal', 'density', 'creep', 'marginal', 'viable'];
+const nViable = D.viable.length;
+$('funnel-big').innerHTML = `<b>${nViable}</b> of 97 come${nViable === 1 ? 's' : ''} out viable`;
+$('funnel-chips').innerHTML = D.viable.map((n) => `<span class="chip">${n}</span>`).join('');
+$('funnel-line').innerHTML =
+  `Move it to a skin panel (${D.panel.wall_K} K) and <b>${D.panel.viable.length}</b> pass.`;
 const grid = $('funnel-grid');
 const cells = D.materials.map((m) => {
   const el = document.createElement('div');
@@ -143,23 +148,43 @@ const cells = D.materials.map((m) => {
   return { el, strike: el.querySelector('.strike'), step: m.step };
 });
 
-// 05: the validation table (README, Validation).
-const HISTORY = [
-  ['SR-71 Blackbird', 'Mach 3.2 · 25 km', 'Titanium', '✓ #1 viable', 'ok'],
-  ['X-15', 'Mach 6.7 · 30 km', 'Inconel X-750', '✓ as structure under a heat shield', 'ok'],
-  ['Concorde', 'Mach 2.04 · 18 km', 'Al 2618 (2xxx)', '⚠ 2219-T87 marginal', 'warn'],
-  ['Apollo CM', 'Mach 22 · 70 km', 'AVCOAT ablator', '✓ #1 heat shield', 'ok'],
-  ['Space Shuttle', 'Mach 25 · 80 km', 'RCC', '✓ heat shield, limit inside band', 'ok'],
-  ['CFM56 turbine blade', 'hot section', 'Single-crystal nickel', '✗ CMSX-4 fails: no blade cooling', 'bad'],
-];
-const table = $('history-table');
-for (const [v, sub, flown, res, cls] of HISTORY) {
+// 04: the first rows of the verification matrix (core/verification_matrix.py).
+const matrix = $('matrix-table');
+matrix.innerHTML = '<tr><th>Material</th><th>Requirement</th><th class="n">Required</th>'
+  + '<th class="n">Actual</th><th class="n">Margin</th><th class="r">Result</th></tr>';
+// The values exactly as the CSV holds them (one decimal); a stress margin
+// is a margin of safety, the others are differences in the row's unit.
+const csv = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+const unitText = (u) => ` ${u}`;
+const marginText = (row) => (row.Unit === 'MPa' ? row.Margin.toFixed(2)
+  : `${row.Margin > 0 ? '+' : ''}${csv(row.Margin)}${unitText(row.Unit)}`);
+for (const row of D.matrix) {
   const tr = document.createElement('tr');
-  tr.innerHTML = `<td>${v}<small>${sub}</small></td><td>${flown}</td>`
-    + `<td class="res ${cls}">${res}</td>`;
-  table.appendChild(tr);
+  tr.innerHTML = `<td>${row.Material}</td><td>${row.Requirement}</td>`
+    + `<td class="n">${csv(row.Required)}${unitText(row.Unit)}</td>`
+    + `<td class="n">${csv(row.Actual)}${unitText(row.Unit)}</td>`
+    + `<td class="n">${marginText(row)}</td>`
+    + `<td class="r ${row.Result}">${row.Result}</td>`;
+  matrix.appendChild(tr);
 }
-const rows05 = [...table.querySelectorAll('tr')].slice(1);
+const rows04 = [...matrix.querySelectorAll('tr')].slice(1);
+
+// 05: the temperature model against Concorde (VALIDATION.md, section 1).
+$('flight-big').innerHTML = `${D.concorde.panel}<span>K</span>`;
+$('flight-sub').innerHTML = 'MATVEC, Concorde skin panel at cruise<br>'
+  + '<span class="pub">Published: 363–378 K along the aircraft</span>';
+const FLIGHT = [
+  ['Nose', 'stagnation point', `${D.concorde.stagnation} K`, '400 K', 'the limit it flew to'],
+  ['Skin panel', 'turbulent boundary layer', `${D.concorde.panel} K`, '363–378 K', 'varies along the aircraft'],
+];
+const flight = $('flight-table');
+for (const [where, sub, model, pub, pubSub] of FLIGHT) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td>${where}<small>${sub}</small></td><td class="n">${model}</td>`
+    + `<td class="n">${pub}<small>${pubSub}</small></td>`;
+  flight.appendChild(tr);
+}
+const rows05 = [...flight.querySelectorAll('tr')].slice(1);
 
 // ---- Per-scene frame functions -------------------------------------------
 
@@ -183,13 +208,13 @@ function title(lt) {
 function describe(lt) {
   rows01.forEach((r, i) => {
     show(r, ease(p(lt, 0.35 + i * 0.16, 0.7 + i * 0.16)), 0, -24);
-    // The values flash when the SR-71 chip loads them into the bar.
+    // The values flash when the example chip loads them into the bar.
     const flash = p(lt, 2.5, 2.8) * (1 - p(lt, 3.6, 4.2));
     r.querySelector('.v').style.color = flash > 0 ? 'var(--navy)' : '';
   });
   show(frame, ease(p(lt, 0.2, 0.7)), 30);
-  $('img-sr71').style.opacity = ease(p(lt, 2.45, 2.85));
-  // Cursor: to the SR-71 chip, click; to More inputs, click.
+  $('img-after').style.opacity = ease(p(lt, 2.45, 2.85));
+  // Cursor: to the example chip, click; to More inputs, click.
   let pos;
   if (lt < 3.6) {
     const k = ease(p(lt, 1.1, 2.3));
@@ -285,9 +310,8 @@ function pan(img, natW, natH, scale, k) {
 
 function results(lt) {
   pan($('shot-table'), C.table.width, C.table.height, 1.45, ease(p(lt, 0.6, 2.9)));
-  pan($('shot-trade'), C.tradeoffs.width, C.tradeoffs.height, 1680 / C.tradeoffs.width,
-      ease(p(lt, 3.4, 5.8)));
-  const cards = [['card-table', 0.2, 2.9], ['card-trade', 2.95, 5.8], ['card-pdf', 5.85, 9.0]];
+  rows04.forEach((r, i) => { r.style.opacity = ease(p(lt, 3.3 + i * 0.12, 3.6 + i * 0.12)); });
+  const cards = [['card-table', 0.2, 2.9], ['card-matrix', 2.95, 5.8], ['card-pdf', 5.85, 9.0]];
   for (const [id, a, b] of cards) {
     const inn = ease(p(lt, a, a + 0.45));
     const out = ease(p(lt, b - 0.3, b));
@@ -304,12 +328,12 @@ function results(lt) {
   });
 }
 
-function history(lt) {
-  show(document.querySelector('#history .big'), ease(p(lt, 0.25, 0.7)), 20);
-  show(document.querySelector('#history .sub'), ease(p(lt, 0.6, 1.05)), 20);
-  show(document.querySelector('#history .note'), ease(p(lt, 1.0, 1.45)), 20);
-  rows05.forEach((r, i) => { r.style.opacity = ease(p(lt, 0.8 + i * 0.22, 1.1 + i * 0.22)); });
-  show($('history-foot'), ease(p(lt, 2.5, 2.9)), 10);
+function flightData(lt) {
+  show($('flight-big'), ease(p(lt, 0.25, 0.7)), 20);
+  show($('flight-sub'), ease(p(lt, 0.6, 1.05)), 20);
+  show(document.querySelector('#flight .note'), ease(p(lt, 1.6, 2.05)), 20);
+  rows05.forEach((r, i) => { r.style.opacity = ease(p(lt, 0.9 + i * 0.35, 1.2 + i * 0.35)); });
+  show($('flight-foot'), ease(p(lt, 2.5, 2.9)), 10);
 }
 
 function end(lt) {
@@ -317,7 +341,7 @@ function end(lt) {
   els.forEach((el, i) => show(el, ease(p(lt, 0.05 + i * 0.22, 0.45 + i * 0.22)), 18));
 }
 
-const FRAMES = { hook, title, describe, physics, funnel, results, history, end };
+const FRAMES = { hook, title, describe, physics, funnel, results, flight: flightData, end };
 
 window.render = function render(t) {
   for (const [id, a, b] of SCENES) {

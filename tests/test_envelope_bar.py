@@ -35,6 +35,18 @@ class TestPopupSummary(unittest.TestCase):
         state = _SR71 | {"vel_mode": "km/h", "speed_kmh": 3438.0}
         self.assertTrue(popup_summary(state).startswith("= Mach 3.20 · "))
 
+    def test_popup_summary_shows_own_numbers_when_used(self):
+        state = _SR71 | {"use_own_temp": True, "own_temp_K": 500.0,
+                         "own_temp_band_pct": 5.0, "use_own_stress": True,
+                         "design_stress_MPa": 220.0, "factor_of_safety": 1.25}
+        line = popup_summary(state)
+        self.assertIn("your T 500 K ±5 %", line)
+        self.assertIn("your σ 220 MPa × 1.25", line)
+
+    def test_popup_summary_hides_unused_own_numbers(self):
+        line = popup_summary(_SR71 | {"use_own_temp": False, "own_temp_K": 500.0})
+        self.assertNotIn("your T", line)
+
     def test_popup_summary_says_when_sensitivity_is_on(self):
         self.assertTrue(
             popup_summary(_SR71 | {"run_sensitivity": True}).endswith("sensitivity on"))

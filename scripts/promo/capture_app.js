@@ -59,24 +59,32 @@ async function region(page, name, top, bottom, pad = 16) {
   const kicker = page.locator('.kicker');
   const metrics = page.locator('[data-testid="stMetric"]').first();
 
-  // 1. Concorde loaded, then SR-71: the chip click in the video.
-  await chips.getByText('Concorde', { exact: true }).click();
+  // 1. The airliner skin loaded, then the leading edge: the chip click in
+  //    the video.
+  const before = 'Mach 2 airliner skin';
+  const example = 'Mach 3.2 leading edge';
+  await chips.getByText(before, { exact: true }).click();
   await settle(page);
-  meta.top_concorde = await region(page, 'top_concorde', kicker, metrics);
-  await chips.getByText('SR-71 Blackbird', { exact: true }).click();
+  meta.top_before = await region(page, 'top_before', kicker, metrics);
+  await chips.getByText(example, { exact: true }).click();
   await settle(page);
-  meta.top_sr71 = await region(page, 'top_sr71', kicker, metrics);
-  meta.chip_sr71 = await chips.getByText('SR-71 Blackbird', { exact: true }).boundingBox();
+  meta.top_after = await region(page, 'top_after', kicker, metrics);
+  meta.chip_example = await chips.getByText(example, { exact: true }).boundingBox();
   meta.more_button = await page.locator('.st-key-open_more_inputs').boundingBox();
 
-  // 2. The More inputs window.
+  // 2. The More inputs window, with its "Your own numbers" section.
   await page.getByRole('button', { name: /More inputs/ }).click();
   const dialog = page.locator('[role="dialog"]');
   await dialog.waitFor();
   await page.waitForTimeout(800);
   await dialog.screenshot({ path: path.join(OUT, 'more_inputs.png') });
   meta.dialog = await dialog.boundingBox();
-  meta.lifetime_box = await page.locator('.st-key-design_lifetime_hours').boundingBox();
+  const first = await page.locator('.st-key-use_own_temp').boundingBox();
+  const lastBox = await page.locator('.st-key-factor_of_safety').boundingBox();
+  const x = Math.min(first.x, lastBox.x);
+  meta.own_numbers = { x, y: first.y,
+    width: Math.max(first.x + first.width, lastBox.x + lastBox.width) - x,
+    height: lastBox.y + lastBox.height - first.y };
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
   await settle(page);
@@ -85,22 +93,6 @@ async function region(page, name, top, bottom, pad = 16) {
   const show = page.getByText('Show', { exact: true }).first();
   const table = page.locator('[data-testid="stDataFrame"]').first();
   meta.table = await region(page, 'table', show, table);
-
-  // 4. "Why this verdict?" for the first material.
-  const why = page.locator('.st-key-explain_material');
-  const whyText = page.locator('[data-testid="stMarkdownContainer"]')
-    .filter({ hasText: 'Creep over' }).last();
-  meta.why = await region(page, 'why', why, whyText, 20);
-
-  // 5. Trade-offs tab: Pareto front and the neighbours table.
-  await page.getByRole('tab', { name: 'Trade-offs' }).click();
-  await page.waitForTimeout(1200);
-  const front = page.getByRole('heading', { name: 'Pareto front' });
-  const neighbours = page.locator('[data-testid="stDataFrame"]')
-    .filter({ has: page.getByText('Instead of') });
-  const tradeTables = page.locator('[data-testid="stTabs"] [data-testid="stDataFrame"]');
-  const last = (await neighbours.count()) ? neighbours.first() : tradeTables.nth(1);
-  meta.tradeoffs = await region(page, 'tradeoffs', front, last);
 
   const errors = await page.locator('[data-testid="stException"]').count();
   fs.writeFileSync(path.join(OUT, 'capture.json'), JSON.stringify(meta, null, 2));

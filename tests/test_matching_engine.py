@@ -7,6 +7,7 @@ import unittest
 
 from core.materials_db import MATERIALS_DB, get_strength_at_temperature
 from core.physics_engine import run_analysis
+from core.mass_index import mass_index
 from core.matching_engine import (
     match_materials,
     MARGINAL_STRUCTURAL_FRACTION,
@@ -18,8 +19,9 @@ from core.matching_engine import (
 # Helpers shared across tests
 # ---------------------------------------------------------------------------
 
-def _run(mach, alt_km, mass_kg, R_n, g_load=1.0):
-    return run_analysis(mach, alt_km, mass_kg, R_n, peak_g_load=g_load)
+def _run(mach, alt_km, mass_kg, R_n, g_load=1.0, component_location="stagnation"):
+    return run_analysis(mach, alt_km, mass_kg, R_n, peak_g_load=g_load,
+                        component_location=component_location)
 
 
 def _all_evaluated(result: MatchResult) -> list:
@@ -35,6 +37,17 @@ def _all_evaluated(result: MatchResult) -> list:
         c for c in result.viable + result.marginal + result.not_viable
         if getattr(c, "evaluation_mode", "direct") == "direct"
     ]
+
+
+def _assert_mass_order(test, candidates, label):
+    """Deprioritised candidates last, then the lightest part first."""
+    for i in range(len(candidates) - 1):
+        a, b = candidates[i], candidates[i + 1]
+        test.assertLessEqual(
+            (a.deprioritised, a.mass_index), (b.deprioritised, b.mass_index),
+            msg=f"{label}: part mass not ascending at index {i} "
+                f"({a.material.name}={a.mass_index:.4f} > "
+                f"{b.material.name}={b.mass_index:.4f})")
 
 
 def _total_direct_count(result: MatchResult) -> int:
@@ -278,20 +291,13 @@ class TestMarginalZone(unittest.TestCase):
 # ---------------------------------------------------------------------------
 class TestRanking(unittest.TestCase):
     """
-    viable/marginal: deprioritised candidates last; otherwise sorted ascending
-    (smallest positive min-margin = minimum adequate first).
+    viable/marginal: deprioritised candidates last; otherwise lightest part
+    first for the load case (Ashby mass index ascending), in every category.
     not_viable: sorted descending (least-negative min-margin = nearest miss first).
     """
 
     def _assert_sorted_asc(self, candidates, label):
-        for i in range(len(candidates) - 1):
-            self.assertLessEqual(
-                (candidates[i].deprioritised, candidates[i].score),
-                (candidates[i + 1].deprioritised, candidates[i + 1].score),
-                msg=f"{label}: score not ascending at index {i} "
-                    f"({candidates[i].material.name}={candidates[i].score:.4f} > "
-                    f"{candidates[i+1].material.name}={candidates[i+1].score:.4f})"
-            )
+        _assert_mass_order(self, candidates, label)
 
     def _assert_sorted_desc(self, candidates, label):
         for i in range(len(candidates) - 1):
@@ -422,13 +428,23 @@ class TestReferenceVehicles(unittest.TestCase):
         self.assertIn("Inconel 718", viable_names,
             "SR-71: Inconel 718 (ceiling 980K) should be viable with T_wall=607K")
 
-    def test_sr71_ti6al4v_marginal(self):
-        # Ti-6Al-4V ceiling=625K; T_wall≈607K → ceiling clears nominal but not
-        # uncapped SG T_wall_max (~1127K) → marginal in "general" category
-        r = match_materials(_run(3.2, 25.0, 30600.0, 0.15, g_load=2.5))
+    def test_ti6al4v_marginal_on_a_mach3_skin_panel(self):
+        # Ti-6Al-4V ceiling = 625 K. Mach 3.0 skin panel at 25 km:
+        # T_wall = 577 K clears it, T_wall_max = 663 K (+15 %) does not
+        # -> marginal in the "general" category.
+        r = match_materials(_run(3.0, 25.0, 30600.0, 0.15, g_load=2.5,
+                                 component_location="panel"))
         marginal_names = {c.material.name for c in r.marginal}
-        self.assertIn("Ti-6Al-4V", marginal_names,
-            "SR-71 general: Ti-6Al-4V (ceiling 625K) should be marginal with T_wall=607K < T_wall_max")
+        self.assertIn("Ti-6Al-4V", marginal_names)
+
+    def test_ti6al4v_fails_at_the_sr71_leading_edge(self):
+        # A Mach 3.2 stagnation point at 25 km reaches 676 K, above the
+        # 625 K ceiling: Ti-6Al-4V is out. (The SR-71 was built mostly
+        # from Ti-13V-11Cr-3Al, rated higher.)
+        r = match_materials(_run(3.2, 25.0, 30600.0, 0.15, g_load=2.5))
+        c = next(c for c in r.not_viable
+                 if c.material.name == "Ti-6Al-4V" and c.evaluation_mode == "direct")
+        self.assertEqual(c.thermal_status, "fail")
 
     # ── X-15 (M=6.7, 30 km) ─────────────────────────────────────────────────
 
@@ -619,15 +635,16 @@ class TestReferenceVehicles(unittest.TestCase):
             )
 
     def test_penalised_cmcs_listed_after_other_marginal_materials(self):
-        """SR-71 point: Ti-6Al-4V is marginal (thermal); the CMCs are
-        marginal only because of the below-Mach-5 penalty. The penalty's
+        """Mach 3.0 skin panel: Ti-6Al-4V is marginal (thermal); the CMCs
+        are marginal only because of the below-Mach-5 penalty. The penalty's
         purpose is to rank CMCs below metals, so every penalised CMC must
         come after Ti-6Al-4V in the marginal list, for both the
         density-ordered (aircraft) and score-ordered (general) lists."""
         for category in ("aircraft", "general"):
             with self.subTest(category=category):
                 r = match_materials(
-                    _run(3.2, 25.0, 30600.0, 0.15, g_load=2.5),
+                    _run(3.0, 25.0, 30600.0, 0.15, g_load=2.5,
+                         component_location="panel"),
                     vehicle_category=category,
                 )
                 names = [c.material.name for c in r.marginal]
@@ -889,16 +906,16 @@ class TestVehicleCategory(unittest.TestCase):
         r = match_materials(_run(3.2, 25.0, 30600.0, 0.15, g_load=2.5), vehicle_category="aircraft")
         self.assertEqual(r.vehicle_category, "aircraft")
 
-    def test_aircraft_sr71_ti6al4v_marginal(self):
-        """SR-71 aircraft: Ti-6Al-4V (ceiling 625 K) is marginal because T_wall_max (+15%) ~698 K exceeds ceiling."""
-        r = match_materials(_run(3.2, 25.0, 30600.0, 0.15, g_load=2.5), vehicle_category="aircraft")
+    def test_aircraft_mach3_panel_ti6al4v_marginal(self):
+        """Mach 3.0 skin panel, aircraft: Ti-6Al-4V (ceiling 625 K) passes
+        the nominal 577 K but not T_wall_max (+15 %) = 663 K -> marginal."""
+        r = match_materials(_run(3.0, 25.0, 30600.0, 0.15, g_load=2.5,
+                                 component_location="panel"),
+                            vehicle_category="aircraft")
         marginal_names = {c.material.name for c in r.marginal}
         not_viable_names = {c.material.name for c in r.not_viable}
-        self.assertIn("Ti-6Al-4V", marginal_names,
-            "Aircraft SR-71: Ti-6Al-4V (ceiling 625 K) should be marginal — "
-            "passes nominal T_wall (~607 K) but T_wall_max (~698 K) exceeds its ceiling")
-        self.assertNotIn("Ti-6Al-4V", not_viable_names,
-            "Ti-6Al-4V must not be not_viable — it passes the nominal thermal check")
+        self.assertIn("Ti-6Al-4V", marginal_names)
+        self.assertNotIn("Ti-6Al-4V", not_viable_names)
 
     def test_aircraft_excludes_tps(self):
         r = match_materials(_run(3.2, 25.0, 30600.0, 0.15, g_load=2.5), vehicle_category="aircraft")
@@ -976,20 +993,62 @@ class TestVehicleCategory(unittest.TestCase):
         total = len(r.viable) + len(r.marginal) + len(r.not_viable) + len(r.regime_rejected)
         self.assertEqual(total, len(MATERIALS_DB))
 
-    def test_aircraft_viable_sorted_by_density_ascending(self):
-        """Aircraft viable list must be sorted lightest first (density ascending).
-        Ti-6Al-4V (4430 kg/m3) must appear before Inconel 718 (8220 kg/m3) if both viable."""
-        r = match_materials(_run(3.2, 25.0, 30600.0, 0.15, g_load=2.5), vehicle_category="aircraft")
-        if len(r.viable) >= 2:
-            for i in range(len(r.viable) - 1):
-                self.assertLessEqual(
-                    r.viable[i].material.density_kgm3,
-                    r.viable[i + 1].material.density_kgm3,
-                    f"Aircraft viable[{i}] ({r.viable[i].material.name}, "
-                    f"{r.viable[i].material.density_kgm3} kg/m³) is denser than "
-                    f"viable[{i+1}] ({r.viable[i+1].material.name}, "
-                    f"{r.viable[i+1].material.density_kgm3} kg/m³)"
-                )
+    def test_every_category_ranks_by_part_mass(self):
+        """The order is part mass for the load case in every category, not
+        density for some and margin for others."""
+        for category in ("general", "aircraft", "rocket", "turbine"):
+            r = match_materials(_run(2.0, 15.0, 10000.0, 0.3, g_load=3.0),
+                                vehicle_category=category)
+            with self.subTest(category=category):
+                _assert_mass_order(self, r.viable, f"viable {category}")
+                _assert_mass_order(self, r.marginal, f"marginal {category}")
+
+    def test_mass_index_matches_the_load_case(self):
+        r = match_materials(_run(2.0, 15.0, 10000.0, 0.3, g_load=3.0),
+                            vehicle_category="aircraft", load_case="tension")
+        for c in r.viable + r.marginal:
+            self.assertAlmostEqual(
+                c.mass_index,
+                mass_index(c.material, c.strength_at_T_wall_MPa, "tension"))
+
+    def test_relative_mass_is_one_for_the_first_ranked_part(self):
+        r = match_materials(_run(3.2, 25.0, 30600.0, 0.15, g_load=2.5),
+                            vehicle_category="aircraft")
+        self.assertGreater(len(r.viable), 0)
+        self.assertEqual(r.viable[0].relative_mass, 1.0)
+        for c in r.viable + r.marginal:
+            self.assertAlmostEqual(
+                c.relative_mass, c.mass_index / r.viable[0].mass_index)
+
+    def test_relative_mass_falls_back_to_the_first_marginal_part(self):
+        r = match_materials(_run(1.8, 12.0, 19700.0, 0.3, g_load=9.0))
+        if not r.viable and r.marginal:
+            self.assertEqual(r.marginal[0].relative_mass, 1.0)
+
+    def test_not_viable_parts_have_no_relative_mass(self):
+        r = match_materials(_run(3.2, 25.0, 30600.0, 0.15, g_load=2.5),
+                            vehicle_category="aircraft")
+        self.assertTrue(r.not_viable)
+        for c in r.not_viable:
+            self.assertIsNone(c.relative_mass)
+
+    def test_load_case_changes_the_order(self):
+        """Mach 1.6 at 15 km, a skin panel: aluminium and titanium both pass.
+        As a panel the aluminium part is lighter; as a tension member the
+        titanium one is (Ashby: rho/sigma^1/2 against rho/sigma)."""
+        physics = _run(1.6, 15.0, 10000.0, 0.3, g_load=3.0, component_location="panel")
+
+        def rank(load_case):
+            r = match_materials(physics, vehicle_category="aircraft", load_case=load_case)
+            return [c.material.name for c in r.viable]
+
+        panel, tension = rank("panel_bending"), rank("tension")
+        self.assertLess(panel.index("2024-T3"), panel.index("Ti-6Al-4V"))
+        self.assertLess(tension.index("Ti-6Al-4V"), tension.index("2024-T3"))
+
+    def test_unknown_load_case_is_rejected(self):
+        with self.assertRaises(ValueError):
+            match_materials(_run(2.0, 15.0, 10000.0, 0.3), load_case="torsion")
 
     def test_aircraft_viable_first_lighter_than_inconel718(self):
         """First viable aircraft material must be lighter than Inconel 718 (8220 kg/m3)."""
@@ -1002,44 +1061,13 @@ class TestVehicleCategory(unittest.TestCase):
             f"got {first.material.name} at {first.material.density_kgm3} kg/m³"
         )
 
-    def test_hypersonic_missile_viable_sorted_by_density_ascending(self):
-        """Hypersonic missile is mass-dominated like aircraft — viable list must be density ascending.
-        The density-ascending sort also applies to hypersonic_missile so small-margin dense superalloys do not falsely top the list when a lighter superalloy of the
-        same family is also viable."""
-        r = match_materials(_run(4.0, 20.0, 900.0, 0.08, g_load=10.0), vehicle_category="hypersonic_missile")
-        if len(r.viable) >= 2:
-            for i in range(len(r.viable) - 1):
-                self.assertLessEqual(
-                    r.viable[i].material.density_kgm3,
-                    r.viable[i + 1].material.density_kgm3,
-                    f"Missile viable[{i}] ({r.viable[i].material.name}, "
-                    f"{r.viable[i].material.density_kgm3} kg/m³) is denser than "
-                    f"viable[{i+1}] ({r.viable[i+1].material.name}, "
-                    f"{r.viable[i+1].material.density_kgm3} kg/m³)"
-                )
-        if len(r.marginal) >= 2:
-            # Deprioritised candidates (penalised CMCs) come last, then density.
-            for i in range(len(r.marginal) - 1):
-                self.assertLessEqual(
-                    (r.marginal[i].deprioritised, r.marginal[i].material.density_kgm3),
-                    (r.marginal[i + 1].deprioritised, r.marginal[i + 1].material.density_kgm3),
-                    f"Missile marginal[{i}] is out of order relative to marginal[{i+1}]",
-                )
-
-    def test_hypersonic_missile_first_viable_not_inconel718(self):
-        """Sanity check for the missile: first viable should be the lightest
-        nickel superalloy, not the densest. With score-ascending sort, Inconel 718 (8190 kg/m³)
-        could top; with density-ascending sort, IN-100 (7750 kg/m³) tops instead."""
-        r = match_materials(_run(4.0, 20.0, 900.0, 0.08, g_load=10.0), vehicle_category="hypersonic_missile")
-        self.assertGreater(len(r.viable), 0, "Mach-4 missile should have at least one viable material")
-        first = r.viable[0]
-        # First viable cannot be denser than every other viable.
-        all_densities = [c.material.density_kgm3 for c in r.viable]
-        self.assertEqual(
-            first.material.density_kgm3, min(all_densities),
-            f"First missile viable should be the lightest viable; got {first.material.name} "
-            f"at {first.material.density_kgm3} kg/m³ but min is {min(all_densities)} kg/m³"
-        )
+    def test_hypersonic_missile_first_viable_is_the_lightest_part(self):
+        """Mach 3.3 at 20 km leaves several titanium and nickel alloys
+        viable; the first is the lightest panel, not the top score."""
+        r = match_materials(_run(3.3, 20.0, 900.0, 0.08, g_load=10.0), vehicle_category="hypersonic_missile")
+        self.assertGreater(len(r.viable), 1, "Mach-3.3 missile should have several viable materials")
+        self.assertEqual(r.viable[0].mass_index, min(c.mass_index for c in r.viable))
+        self.assertNotEqual(r.viable[0].material.name, "Inconel 718")
 
     def test_aircraft_density_ceiling(self):
         """No viable or marginal material may exceed 5000 kg/m³ for aircraft category."""
@@ -1379,7 +1407,7 @@ class TestCreepStage(unittest.TestCase):
 
     def test_transient_stage_runs_for_short_flight(self):
         """Sounding rocket envelope: peak_backface_K should be
-        populated and lower than steady-state T_wall ≈ 386 K."""
+        populated and lower than the steady-state T_wall."""
         from dataclasses import replace
         physics = run_analysis(2.0, 9.0, 30.0, 0.05, peak_g_load=15.0)
         # Run_analysis defaults flight_duration to 600 s; override
@@ -1408,13 +1436,13 @@ class TestCreepStage(unittest.TestCase):
         )
         for c in applied:
             self.assertIsNotNone(c.transient_peak_backface_K)
-            # Backface peak should be well below 386 K (steady-state
-            # recovery temperature at this envelope).
+            # Backface peak should be below the steady-state wall
+            # temperature (414 K: stagnation point, Mach 2, 9 km).
             self.assertLess(
-                c.transient_peak_backface_K, 386.0,
+                c.transient_peak_backface_K, physics.thermal.T_wall_K,
                 f"{c.material.name}: transient backface peak "
                 f"{c.transient_peak_backface_K:.1f} K should be below "
-                f"steady-state 386 K for 25 s flight.",
+                f"steady-state {physics.thermal.T_wall_K:.0f} K for 25 s flight.",
             )
 
     def test_transient_stage_skipped_for_sustained_flight(self):
@@ -1543,6 +1571,24 @@ class TestTransientUsesEnvelopeInputs(unittest.TestCase):
         ).peak_backface_K
         got = _transient_backface("7075-T6", 2.0, 9.0, 0.05, 0.60, 25.0, 0.003)
         self.assertAlmostEqual(got, expected, places=6)
+
+    def test_uses_the_envelope_component_location(self):
+        from core.materials_db import MATERIALS_DB
+        from core.transient_heat import integrate_panel
+        al = next(m for m in MATERIALS_DB if m.name == "7075-T6")
+        expected = integrate_panel(
+            al, 0.003, R_n_m=0.05, wall_emissivity=0.85,
+            flight_duration_s=25.0, fallback_mach=2.0, fallback_alt_km=9.0,
+            recovery_factor=0.89,
+        ).peak_backface_K
+        physics = run_analysis(2.0, 9.0, 50.0, 0.05, peak_g_load=5.0,
+                               flight_duration_s=25.0,
+                               component_location="panel")
+        r = match_materials(physics, vehicle_category="general",
+                            panel_thickness_m=0.003)
+        c = next(c for c in r.viable + r.marginal + r.not_viable
+                 if c.material.name == "7075-T6" and c.evaluation_mode == "direct")
+        self.assertAlmostEqual(c.transient_peak_backface_K, expected, places=6)
 
     def test_smaller_nose_radius_heats_the_panel_more(self):
         sharp = _transient_backface("7075-T6", 2.0, 9.0, 0.02, 0.85, 25.0, 0.003)

@@ -33,11 +33,14 @@ from .materials_db import (
     get_materials_by_regime,
     get_strength_at_temperature,
 )
-from .physics_engine import PhysicsResult, E_REF_MPA, ALPHA_REF, THERMAL_RELIEF_FACTOR
+from .physics_engine import (
+    PhysicsResult, E_REF_MPA, ALPHA_REF, THERMAL_RELIEF_FACTOR, recovery_factor,
+)
 from .creep import (
     evaluate_creep,
 )
 from .transient_heat import integrate_panel
+from .mass_index import DEFAULT_LOAD_CASE, LOAD_CASES, mass_index
 
 
 # ---------------------------------------------------------------------------
@@ -101,6 +104,13 @@ class MaterialCandidate:
     evaluation_mode: str = "direct"    # "direct" (T_wall) or "substrate" (T_soak under ablative coating)
     deprioritised: bool = False        # True when a ranking penalty applies (CMCs below Mach 5);
                                        # such candidates are listed after all others in their list
+    # ---- Temperatures the checks used ----
+    T_checked_K: float = math.nan      # nominal: T_wall, soak (substructure) or transient back face
+    T_checked_max_K: float = math.nan  # worst case the thermal check must clear (top of the band;
+                                       # equal to T_checked_K where no band applies)
+    # ---- Part mass for the load case (core/mass_index.py) ----
+    mass_index: float = math.nan       # Ashby index at the checked strength; lower = lighter part
+    relative_mass: float | None = None # mass_index / the first-ranked part's; None when not viable
     # ---- Creep / lifecycle fields ----
     # Populated by ``_evaluate_creep_for_candidate`` when ``match_materials``
     # is called with ``design_lifetime_hours``. At the default 1.0 h
@@ -152,7 +162,9 @@ class MatchResult:
     diagnosis: str                     # non-empty when no_material_viable=True
     warnings: list                     # physics.warnings + matching-level warnings
     tps_coatings: list = field(default_factory=list)
-    # MaterialCandidate — non-load-bearing TPS/ablators surfaced as a paired
+    load_case: str = DEFAULT_LOAD_CASE  # Ashby index that ranked viable/marginal (core/mass_index.py)
+    density_limit_kgm3: float | None = None  # category density limit applied (None = no limit)
+    # tps_coatings: MaterialCandidate — non-load-bearing TPS/ablators surfaced as a paired
     # "Required Coating Layer" recommendation when ablative-unlock is active.
     # NEVER ranked against metals on structural margin — sorted by thermal
     # margin descending within their own list. Empty when T_wall < TPS_UNLOCK_TEMP_K.
@@ -218,9 +230,13 @@ def _structural_status(
     T_ambient_K: float,
     sigma_combined_MPa: float,
     vehicle_category: str = "general",
+    add_thermal_stress: bool = True,
 ) -> tuple:
     """
     Returns (status, strength_MPa, sigma_req_material_MPa, margin_fraction, notes).
+
+    add_thermal_stress=False (the user entered their own design stress):
+    sigma_req_material = sigma_combined_MPa, with no thermal term.
 
     Uses material-specific E and alpha (from the MaterialEntry) to compute the
     thermal stress component for most materials. Exception: polymer matrix composites
@@ -253,7 +269,9 @@ def _structural_status(
     delta_T = max(0.0, T_wall_K - T_ambient_K)
     E_mpa = material.youngs_modulus_GPa * 1000.0
 
-    if material.category == "composite_polymer":
+    if not add_thermal_stress:
+        sigma_thermal_material = 0.0
+    elif material.category == "composite_polymer":
         # Use reference steel constants: unidirectional-fiber CTE gives unrealistically
         # low thermal stress for real laminates (biaxial loading, matrix cracking).
         sigma_thermal_material = THERMAL_RELIEF_FACTOR * E_REF_MPA * ALPHA_REF * delta_T
@@ -316,7 +334,6 @@ def _evaluate_material(
     design_lifetime_hours: float = 1.0,
     panel_thickness_m: float = 0.002,
     flight_profile: tuple = (),
-    _skip_transient: bool = False,
 ) -> MaterialCandidate:
     """
     Evaluate a single material candidate.
@@ -361,7 +378,8 @@ def _evaluate_material(
         s_notes: list = []
     else:
         s_status, strength, sigma_req_mat, s_margin, s_notes = _structural_status(
-            material, T_eval, T_ambient, sigma_combined, vehicle_category
+            material, T_eval, T_ambient, sigma_combined, vehicle_category,
+            add_thermal_stress=physics.structural.stress_source == "model",
         )
 
     # ----- Transient-heat stage -----
@@ -381,7 +399,8 @@ def _evaluate_material(
     flight_duration = float(physics.flight_duration_s)
     _has_profile = bool(flight_profile)
     transient_triggered = (
-        not _skip_transient
+        # A temperature the user entered is already the part's temperature.
+        physics.thermal.thermal_source == "aerodynamic"
         and evaluation_mode == "direct"
         and material.category != "tps"
         and (flight_duration < TRANSIENT_DURATION_THRESHOLD_S or _has_profile)
@@ -400,6 +419,9 @@ def _evaluate_material(
                 flight_duration_s=flight_duration,
                 fallback_mach=float(physics.peak_mach),
                 fallback_alt_km=float(physics.atmosphere.altitude_km),
+                recovery_factor=recovery_factor(
+                    physics.thermal.component_location
+                ),
             )
             transient_status_local = t_result.status
             transient_peak_surface = t_result.peak_surface_K
@@ -542,6 +564,8 @@ def _evaluate_material(
         notes=all_notes,
         evaluation_mode=evaluation_mode,
         deprioritised=deprioritised,
+        T_checked_K=T_eval,
+        T_checked_max_K=T_eval_max,
         creep_status=creep_status,
         creep_rupture_stress_MPa=creep_rupture,
         creep_margin_fraction=creep_margin,
@@ -665,7 +689,7 @@ def match_materials(
     design_lifetime_hours: float = 1.0,
     panel_thickness_m: float = 0.002,
     flight_profile: tuple = (),
-    _skip_transient: bool = False,
+    load_case: str = DEFAULT_LOAD_CASE,
 ) -> MatchResult:
     """Screen every material in MATERIALS_DB against one flight envelope.
 
@@ -687,9 +711,10 @@ def match_materials(
     flight_profile : tuple of (t_s, mach, alt_km), default ()
         Optional time history for the transient check. Without it a
         constant peak condition is held for ``physics.flight_duration_s``.
-    _skip_transient : bool, default False
-        Internal: skip the transient check (used by component_zones,
-        which re-runs the match per zone).
+    load_case : str, default "panel_bending"
+        Which Ashby mass index ranks the passing materials: "panel_bending"
+        (rho/sigma^1/2), "tension" (rho/sigma) or "panel_stiffness"
+        (rho/E^1/3). See ``core.mass_index``.
 
     Returns
     -------
@@ -723,11 +748,15 @@ def match_materials(
     * CMCs are ranked last below Mach 5 (except for turbines).
 
     Ordering: viable and marginal put deprioritised candidates last, then
-    lightest first for aircraft / hypersonic categories and smallest
-    adequate score first otherwise; not_viable is nearest miss first;
-    tps_coatings is viable, marginal, not_viable, then largest thermal
-    margin first.
+    the lightest part for the load case first (Ashby mass index at the
+    checked strength); relative_mass is 1.00 for the first viable part
+    (the first marginal one when nothing is viable). not_viable is nearest
+    miss first; tps_coatings is viable, marginal, not_viable, then largest
+    thermal margin first.
     """
+    if load_case not in LOAD_CASES:
+        raise ValueError(
+            f"load_case must be one of {sorted(LOAD_CASES)}, got {load_case!r}")
     # Defensive clamp: zero / negative lifetime is physically meaningless
     # but we'd rather return a sensible "single-flight" result than
     # crash the entire pipeline. ``evaluate_creep`` would raise ValueError
@@ -787,7 +816,6 @@ def match_materials(
                 design_lifetime_hours=design_lifetime_hours,
                 panel_thickness_m=panel_thickness_m,
                 flight_profile=flight_profile,
-                _skip_transient=_skip_transient,
             )
             cand.notes.insert(
                 0,
@@ -808,7 +836,6 @@ def match_materials(
             design_lifetime_hours=design_lifetime_hours,
             panel_thickness_m=panel_thickness_m,
             flight_profile=flight_profile,
-            _skip_transient=_skip_transient,
         )
         for m in regime_candidates
     ]
@@ -856,17 +883,13 @@ def match_materials(
     )
 
     # Partition by overall_status. Within viable and marginal, deprioritised
-    # candidates always come last; the rest are ordered by:
-    #   mass-dominated categories (aircraft, hypersonic_aircraft, hypersonic_missile):
-    #     density ascending (lightest adequate material first)
-    #   all others: score ascending (least over-designed adequate material first)
-    # not_viable: score descending (nearest miss first)
-    if vehicle_category in ("aircraft", "hypersonic_aircraft", "hypersonic_missile"):
-        def rank_key(c):
-            return (c.deprioritised, c.material.density_kgm3)
-    else:
-        def rank_key(c):
-            return (c.deprioritised, c.score)
+    # candidates always come last; the rest go lightest part first for the
+    # load case. not_viable: score descending (nearest miss first).
+    for c in evaluated + density_not_viable:
+        c.mass_index = mass_index(c.material, c.strength_at_T_wall_MPa, load_case)
+
+    def rank_key(c):
+        return (c.deprioritised, c.mass_index)
     viable = sorted(
         [c for c in evaluated if c.overall_status == "viable"], key=rank_key,
     )
@@ -877,6 +900,12 @@ def match_materials(
         [c for c in evaluated if c.overall_status == "not_viable"] + density_not_viable,
         key=lambda c: c.score, reverse=True,
     )
+
+    # Relative mass against the top of the list a reader sees first.
+    reference = (viable or marginal or [None])[0]
+    if reference is not None and math.isfinite(reference.mass_index):
+        for c in viable + marginal:
+            c.relative_mass = c.mass_index / reference.mass_index
 
     no_material_viable = len(viable) == 0
     impossible = no_material_viable and len(marginal) == 0
@@ -903,4 +932,6 @@ def match_materials(
         diagnosis=diagnosis,
         warnings=warnings,
         tps_coatings=tps_coatings,
+        load_case=load_case,
+        density_limit_kgm3=max_rho,
     )

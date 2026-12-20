@@ -17,7 +17,7 @@ PRESETS_DIR = Path(__file__).resolve().parent.parent / "presets"
 
 # Example loaded on a visitor's first page view, so the page opens on a
 # documented case instead of an empty form.
-DEFAULT_EXAMPLE = "SR-71 Blackbird"
+DEFAULT_EXAMPLE = "Mach 3.2 leading edge"
 
 # Picker entry meaning "keep my own values".
 BUNDLED_PLACEHOLDER = "Custom envelope"
@@ -29,6 +29,19 @@ _ENVELOPE_FIELDS = (
     "flight_duration_s", "wall_emissivity", "design_lifetime_hours",
     "panel_thickness_m",
 )
+
+
+# The user's own numbers: an edit when they differ from the example's.
+_OWN_NUMBER_FIELDS = (
+    "operating_temp_K", "operating_temp_band_pct",
+    "design_stress_MPa", "factor_of_safety",
+)
+
+
+def _same_optional(a: float | None, b: float | None) -> bool:
+    if a is None or b is None:
+        return a is b
+    return math.isclose(a, b, rel_tol=1e-6)
 
 
 @functools.cache
@@ -55,10 +68,15 @@ def matches_preset(session: SessionSchema, preset: SessionSchema) -> bool:
     converts Mach there and back. Options (turbine hot-section temperature,
     budget) count only where the preset sets them.
     """
-    if session.vehicle_category != preset.vehicle_category:
+    if (session.vehicle_category != preset.vehicle_category
+            or session.component_location != preset.component_location
+            or session.load_case != preset.load_case):
         return False
     if not all(math.isclose(getattr(session, f), getattr(preset, f), rel_tol=1e-6)
                for f in _ENVELOPE_FIELDS):
+        return False
+    if not all(_same_optional(getattr(session, f), getattr(preset, f))
+               for f in _OWN_NUMBER_FIELDS):
         return False
     return all(session.options.get(key) is not None
                and math.isclose(session.options[key], value, rel_tol=1e-6)
@@ -86,6 +104,12 @@ def build_session_from_widgets(
     design_lifetime_hours: float = 1.0,
     panel_thickness_m: float = 0.002,
     cost_ceiling_usd: float | None = None,
+    component_location: str = "stagnation",
+    load_case: str = "panel_bending",
+    operating_temp_K: float | None = None,
+    operating_temp_band_pct: float = 5.0,
+    design_stress_MPa: float | None = None,
+    factor_of_safety: float = 1.5,
 ) -> SessionSchema:
     """Project the current input widget values into a SessionSchema."""
     options: dict = {}
@@ -105,6 +129,12 @@ def build_session_from_widgets(
         wall_emissivity=float(epsilon),
         design_lifetime_hours=float(design_lifetime_hours),
         panel_thickness_m=float(panel_thickness_m),
+        component_location=str(component_location),
+        load_case=str(load_case),
+        operating_temp_K=operating_temp_K,
+        operating_temp_band_pct=float(operating_temp_band_pct),
+        design_stress_MPa=design_stress_MPa,
+        factor_of_safety=float(factor_of_safety),
         vehicle_category=str(vehicle_category),
         system_label=str(system_label),
         options=options,
@@ -144,6 +174,14 @@ def session_to_pending_state(session: SessionSchema) -> dict:
         # bound to a mm-formatted number_input; storing metres there
         # would force the user to read 0.0015 instead of 1.5.
         "panel_thickness_mm": float(session.panel_thickness_m) * 1000.0,
+        "component_location": str(session.component_location),
+        "load_case":         str(session.load_case),
+        # Own numbers: the tick boxes follow whether the file sets one;
+        # the values are kept when it does not.
+        "use_own_temp":      session.operating_temp_K is not None,
+        "own_temp_band_pct": float(session.operating_temp_band_pct),
+        "use_own_stress":    session.design_stress_MPa is not None,
+        "factor_of_safety":  float(session.factor_of_safety),
         "system_label":      str(session.system_label),
         # Category override must go through the staging key (the
         # category_override selectbox is bound to a widget key, which
@@ -158,6 +196,10 @@ def session_to_pending_state(session: SessionSchema) -> dict:
         a_ms = speed_of_sound_ms(float(session.alt_km))
         pending["speed_kmh"] = float(session.mach) * a_ms * 3.6
 
+    if session.operating_temp_K is not None:
+        pending["own_temp_K"] = float(session.operating_temp_K)
+    if session.design_stress_MPa is not None:
+        pending["design_stress_MPa"] = float(session.design_stress_MPa)
     hot_K = session.options.get("hot_section_temp_K")
     if hot_K is not None:
         pending["hot_section_temp_K"] = float(hot_K)
@@ -240,6 +282,9 @@ _INPUT_DEFAULTS: dict = {
     "R_n":                 0.30,
     "peak_g":              9.0,
     "hot_section_temp_K":  1400.0,
+    # Component row of the bar (ui/envelope_bar.py)
+    "component_location":  "stagnation",
+    "load_case":           "panel_bending",
     # Default to General mode (no category-specific exclusions or
     # ranking penalties). Users can switch to a specific category to
     # opt into its behaviour, or to Auto for heuristic inference.
@@ -272,6 +317,13 @@ _INPUT_DEFAULTS: dict = {
     "sens_Rn_delta_pct":   20,
     "sens_g_delta_pct":    25,
     "sens_n_samples":      11,
+    # More inputs window — your own numbers (off until ticked)
+    "use_own_temp":        False,
+    "own_temp_K":          500.0,
+    "own_temp_band_pct":   5.0,
+    "use_own_stress":      False,
+    "design_stress_MPa":   200.0,
+    "factor_of_safety":    1.5,
 }
 
 

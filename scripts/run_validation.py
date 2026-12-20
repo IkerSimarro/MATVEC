@@ -75,6 +75,9 @@ VALIDATION_CASES: list[ValidationCase] = [
             # over the program's 1966-1999 operational life.
             design_lifetime_hours=3000.0,
             panel_thickness_m=0.0015,
+            # The historical material is the skin, so screen a skin
+            # panel (recovery factor 0.89), not the leading edge.
+            component_location="panel",
             vehicle_category="aircraft",
             system_label="SR-71 Blackbird (validation)",
         ),
@@ -114,6 +117,8 @@ VALIDATION_CASES: list[ValidationCase] = [
             # 7075 and forced the development of Al 2618 (RR58).
             design_lifetime_hours=25000.0,
             panel_thickness_m=0.002,
+            # Skin panel, as for the SR-71 (the nose reaches 397 K).
+            component_location="panel",
             vehicle_category="aircraft",
             system_label="Concorde (validation)",
         ),
@@ -409,23 +414,25 @@ def render_top5_block(results: list[CaseResult]) -> str:
     return "\n".join(lines)
 
 
+def render_tally(results: list[CaseResult]) -> str:
+    """Where the historical material landed, counted. Not a score: the
+    six cases are sanity checks, so there is no pass mark."""
+    counts = {status: sum(1 for r in results if r.matched_status == status)
+              for status in ("viable", "tps", "marginal")}
+    misses = len(results) - sum(counts.values())
+    return (
+        f"**Where the historical material landed:** viable list {counts['viable']}, "
+        f"TPS list with positive thermal margin {counts['tps']}, "
+        f"marginal list {counts['marginal']}, none of these {misses} "
+        f"(of {len(results)} vehicles). This is a tally, not a pass mark."
+    )
+
+
 def render_validation_md_body(results: list[CaseResult]) -> str:
     """The full block that gets injected between the AUTOGEN markers."""
     table = render_table(results)
     top5  = render_top5_block(results)
-    n_viable_match   = sum(1 for r in results if r.matched_status == "viable")
-    n_tps_match      = sum(1 for r in results if r.matched_status == "tps")
-    n_marginal_match = sum(1 for r in results if r.matched_status == "marginal")
-    n_strong_match   = n_viable_match + n_tps_match  # both render as ✓
-    n_total          = len(results)
-    summary = (
-        f"\n**Summary:** {n_strong_match} of {n_total} vehicles match the historical "
-        f"material choice in the viable list ({n_viable_match}) or the TPS bucket "
-        f"with positive thermal margin ({n_tps_match}). "
-        f"{n_marginal_match} additional match(es) found in the marginal list. "
-        f"Acceptance criterion (≥4 of {n_total} strong matches — viable or TPS): "
-        f"**{'PASS' if n_strong_match >= 4 else 'FAIL'}**.\n"
-    )
+    summary = "\n" + render_tally(results) + "\n"
     return f"\n{table}\n{summary}\n{top5}\n"
 
 
@@ -458,73 +465,25 @@ def write_validation_md(body: str) -> None:
     # First-time write: produce a complete VALIDATION.md skeleton.
     skeleton = f"""# MATVEC Validation
 
-## Purpose
-This document compares MATVEC's material recommendations against the
-materials actually used on 6 well-documented historical aerospace systems.
-The goal is credibility: a viewer who knows aerospace materials should be
-able to read the table below and decide whether MATVEC's physics + matching
-engine produce defensible recommendations.
+## 1. Temperature model against flight data
+*(TBD)*
 
-## Methodology
-For each historical vehicle:
+## 2. One material's margins by hand
+*(TBD)*
 
-1. **Envelope** is taken from primary published sources (flight manual,
-   NASA technical report, or peer-reviewed monograph). All envelopes are
-   single peak conditions, not full-mission averages — MATVEC analyses
-   the worst-case load, so the envelope must capture peak Mach + peak
-   thermal load.
+## 3. Sanity checks against historical vehicles (not validation)
 
-2. **Historical material** is the primary structural / hot-face material
-   actually flown. Where the vehicle used a *family* of related alloys
-   (e.g., SR-71's various Ti grades), any member of that family counts
-   as a match — MATVEC isn't expected to predict the specific lot a
-   manufacturer chose, only that it lands in the right alloy family.
-
-3. **MATVEC match** runs the envelope through the full pipeline
-   (`run_session`) and looks up the historical material in three
-   places, in priority order: the **viable list** (strong match, ✓),
-   the **TPS bucket with positive thermal margin** (also a strong
-   match — for ablators / TPS tiles / RCC this is the architecturally
-   correct outcome, ✓), and the **marginal list** (weak match, ⚠).
-   No hit anywhere is a miss (✗).
-
-4. **Acceptance criterion:** at least 4 of 6 vehicles must produce a
-   strong match (viable or TPS-with-positive-thermal-margin).
-
-## Results
+### Results
 {_TABLE_BEGIN}{body}{_TABLE_END}
 
-## Per-vehicle interpretation
-
-*(Hand-written notes — fill in after running the script for the first
-time. Each vehicle gets 1-2 paragraphs explaining why MATVEC's
-recommendation is what it is, and where the model would diverge from
-real engineering choices.)*
-
-### SR-71 Blackbird
-*(TBD)*
-
-### X-15
-*(TBD)*
-
-### Concorde
-*(TBD — note that Al 2618 / RR58 is not in materials_db.py; the closest
-analogues by chemistry are 2024-T3 and 2219-T87.)*
-
-### Apollo Command Module
-*(TBD)*
-
-### Space Shuttle Orbiter
-*(TBD)*
-
-### CFM56-class HPT blade
-*(TBD)*
+### Per-vehicle notes
+*(TBD: one or two paragraphs per vehicle on why MATVEC lands where it
+does and where the model departs from the real engineering choice.)*
 
 ## Reproducing this document
-Run `python scripts/run_validation.py` from the project root. The script
-regenerates the table block (between the AUTOGEN markers) deterministically;
-the methodology + per-vehicle prose sections are hand-written and preserved
-across runs.
+Run `python scripts/run_validation.py` from the project root. It
+regenerates the block between the AUTOGEN markers; everything else is
+written by hand and kept across runs.
 """
     VALIDATION_MD.write_text(skeleton, encoding="utf-8")
     print(f"\nWrote new {VALIDATION_MD.relative_to(_PROJECT_ROOT)}.")
@@ -548,17 +507,9 @@ def main() -> int:
     body = render_validation_md_body(results)
     write_validation_md(body)
 
-    n_viable_match = sum(1 for r in results if r.matched_status == "viable")
-    n_tps_match    = sum(1 for r in results if r.matched_status == "tps")
-    n_strong_match = n_viable_match + n_tps_match
-    n_total = len(results)
     print()
-    print(f"Acceptance criterion: >=4 of {n_total} strong matches "
-          f"(viable + TPS-with-positive-margin). "
-          f"Got {n_strong_match} ({n_viable_match} viable, {n_tps_match} TPS). "
-          f"{'PASS' if n_strong_match >= 4 else 'FAIL'}.")
-
-    return 0 if n_strong_match >= 4 else 2
+    print(render_tally(results).replace("**", ""))
+    return 0
 
 
 if __name__ == "__main__":

@@ -90,6 +90,8 @@ def candidates_frame(
             "Material": _material_name(c),
             "Family": category_label(c.material.category),
             "Density (kg/m³)": round(c.material.density_kgm3),
+            "Relative mass": (round(c.relative_mass, 2)
+                              if c.relative_mass is not None else pd.NA),
             "Limit (K)": round(c.thermal_ceiling_K),
             "Thermal margin (K)": round(c.thermal_margin_K),
             "Strength at T (MPa)": round(c.strength_at_T_wall_MPa),
@@ -115,6 +117,8 @@ def candidates_frame(
     for col in ("Soak (K)", "Cost ($/kg)"):
         if col in df.columns:
             df[col] = df[col].astype("Int64")
+    if "Relative mass" in df.columns:
+        df["Relative mass"] = df["Relative mass"].astype("Float64")
     return df
 
 
@@ -130,9 +134,12 @@ def styled_candidates(df: pd.DataFrame):
     six-decimal text ("159.600000") instead of the column's format. A
     missing value shows as a dash.
     """
-    return (df.style
-            .map(status_css, subset=["Status"])
-            .format(precision=1, na_rep="—"))
+    styler = (df.style
+              .map(status_css, subset=["Status"])
+              .format(precision=1, na_rep="—"))
+    if "Relative mass" in df.columns:
+        styler = styler.format("{:.2f}", subset=["Relative mass"], na_rep="—")
+    return styler
 
 
 def heat_shield_frame(coatings: list) -> pd.DataFrame:
@@ -182,16 +189,22 @@ def explain(c, *, design_lifetime_hours: float) -> list[str]:
     return lines
 
 
-def ranking_rule(vehicle_category: str, *, deprioritised: bool = False) -> str:
-    """How match_materials orders rows within viable / marginal.
+# The part whose mass the ranking compares, by load case (core/mass_index.py).
+_RANKED_PART = {
+    "panel_bending":   "strength-limited panel",
+    "tension":         "tension member",
+    "panel_stiffness": "stiffness-limited panel",
+}
+
+
+def ranking_rule(load_case: str, *, deprioritised: bool = False) -> str:
+    """How match_materials orders rows within viable / marginal: lightest
+    part first for the load case.
 
     ``deprioritised`` adds the exception for rows the engine moved to the
     end of their list (ceramic-matrix composites below Mach 5).
     """
-    if vehicle_category in ("aircraft", "hypersonic_aircraft", "hypersonic_missile"):
-        rule = "lightest first"
-    else:
-        rule = "smallest adequate margin first"
+    rule = f"lightest {_RANKED_PART[load_case]} first"
     if deprioritised:
         rule += ", except that ceramic-matrix composites go last below Mach 5"
     return rule
@@ -216,6 +229,11 @@ def marginal_rule(*, deprioritised: bool = False) -> str:
 # full meaning is in each header's tooltip.
 _COLUMN_CONFIG = {
     "Density (kg/m³)": st.column_config.NumberColumn("ρ (kg/m³)", help="Density."),
+    "Relative mass": st.column_config.NumberColumn(
+        "Rel. mass",
+        help="Mass of this part against the first row's, same shape and load "
+             "(Ashby mass index for the load case, at the strength at "
+             "temperature). Ranks parts; it does not size them."),
     "Limit (K)": st.column_config.NumberColumn(
         help="Service temperature in air or oxidation limit, whichever is "
              "lower (coated limit where higher)."),
@@ -230,8 +248,9 @@ _COLUMN_CONFIG = {
         "σ req (MPa)", help="Mechanical stress plus this material's thermal stress."),
     "Strength margin (%)": st.column_config.NumberColumn(
         "σ margin (%)", format="%+d",
-        help=f"Strength at temperature over required stress, minus 1. "
-             f"Shown capped at {STRENGTH_MARGIN_CAP_PCT:.0f} %."),
+        help=f"Margin of safety, MS = σ at T / σ req − 1, in per cent; "
+             f"pass needs MS ≥ 0.20 (20 %). Shown capped at "
+             f"{STRENGTH_MARGIN_CAP_PCT:.0f} %."),
     "Status": st.column_config.TextColumn(width=100),
     "Family": st.column_config.TextColumn(width=130),
     "Creep": st.column_config.TextColumn(
@@ -299,7 +318,7 @@ def show_materials(
         st.write("No materials in this view.")
         return
     deprioritised = any(c.deprioritised for c in rows)
-    order = ranking_rule(vehicle_category, deprioritised=deprioritised)
+    order = ranking_rule(result.load_case, deprioritised=deprioritised)
     st.caption(
         f"In MATVEC's ranking order: viable, then marginal, then not viable; "
         f"within each, {order}. Margin (K) is the limit minus the nominal "

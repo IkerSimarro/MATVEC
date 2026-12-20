@@ -45,6 +45,7 @@ from core.sensitivity import (
     ROBUST_THRESHOLD,
     SensitivityResult,
     SensitivitySpec,
+    _envelope_to_kwargs,
     _label_for_fraction,
     run_sensitivity,
 )
@@ -67,6 +68,13 @@ class TestSensitivitySpecDefaults(unittest.TestCase):
         self.assertAlmostEqual(spec.g_load_delta_frac, 0.25)
         self.assertEqual(spec.n_samples, 11)
 
+
+
+class TestSweepKeepsTheLocation(unittest.TestCase):
+    def test_envelope_kwargs_carry_the_component_location(self):
+        from dataclasses import replace
+        env = replace(CANONICAL_PRESETS["SR-71 Blackbird"], component_location="panel")
+        self.assertEqual(_envelope_to_kwargs(env)["component_location"], "panel")
 
 class TestRobustnessThresholds(unittest.TestCase):
     """ROBUST_THRESHOLD / BORDERLINE_THRESHOLD are imported by the

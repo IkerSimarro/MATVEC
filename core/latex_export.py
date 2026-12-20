@@ -17,6 +17,7 @@ from .physics_engine import (
     SIGMA_SB,
     G0,
     R_AIR,
+    recovery_factor,
 )
 from .matching_engine import (
     MatchResult,
@@ -24,6 +25,7 @@ from .matching_engine import (
     _ABLATIVE_SUBSTRATE_T_FLOOR_K,
 )
 from .materials_db import MATERIALS_DB
+from .mass_index import DEFAULT_LOAD_CASE, LOAD_CASES
 from .pareto import compute_pareto, generate_pareto_chart_b64
 from .surrogate import find_nearest_candidates, get_model_version
 
@@ -229,6 +231,10 @@ _CITE_KEYWORDS = [
 ]
 
 _ALL_BIBITEMS = {
+    "ashby2011":
+        r"\bibitem{ashby2011} Ashby, M.F.\ (2011). "
+        r"\textit{Materials Selection in Mechanical Design}, 4th ed. "
+        r"Butterworth-Heinemann. Ch.~5, material indices.",
     "sutton1971":
         r"\bibitem{sutton1971} Sutton, K.\ \& Graves, R.A.\ (1971). "
         r"\textit{A General Stagnation-Point Convective Heating Equation for Arbitrary Gas Mixtures}. "
@@ -279,7 +285,7 @@ _ALL_BIBITEMS = {
         r"\textit{Material Property Data}. Available: matweb.com.",
 }
 
-_ALWAYS_CITE = {"sutton1971", "tauber1989", "icao7488", "milhdbk5", "far25",
+_ALWAYS_CITE = {"ashby2011", "sutton1971", "tauber1989", "icao7488", "milhdbk5", "far25",
                 "asmhandbook", "cedillos2016", "fahrenholtz2017"}
 
 
@@ -380,7 +386,7 @@ def _sec_executive_summary(physics, match: MatchResult) -> str:
         f"Flight regime: \\textit{{{_tex_escape(physics.flight_regime)}}}. "
         f"Peak wall temperature: {th.T_wall_K:.0f}\\,K "
         f"(uncertainty range {th.T_wall_min_K:.0f}--{th.T_wall_max_K:.0f}\\,K, "
-        f"$\\pm{'15' if th.uses_recovery_model else '20'}\\%$)."
+        f"{_band_text(th)})."
         + top_str + diag_str + ablative_str
     )
 
@@ -396,6 +402,7 @@ def _sec_input_parameters(
     *,
     design_lifetime_hours: float | None = None,
     panel_thickness_m: float | None = None,
+    load_case: str = DEFAULT_LOAD_CASE,
 ) -> str:
     th = physics.thermal
     vel_kmh = th.velocity_ms * 3.6
@@ -411,6 +418,8 @@ def _sec_input_parameters(
         ("Velocity",                    f"{vel_kmh:,.0f}\\,km/h \\;({th.velocity_ms:,.1f}\\,m/s)"),
         ("Cruise Altitude",             f"{physics.cruise_altitude_km:.1f}\\,km"),
         ("Vehicle Mass",                f"{physics.vehicle_mass_kg:,.0f}\\,kg"),
+        ("Component Location",          _LOCATION_TEX[th.component_location].capitalize()),
+        ("Load Case",                   _tex_escape(LOAD_CASES[load_case][0])),
         ("Leading Edge Radius",          f"{physics.nose_radius_m:.3f}\\,m"),
         ("Peak G-load",                 f"{physics.peak_g_load:.1f}\\,g"),
         ("Characteristic Length",       f"{physics.characteristic_length_m:.1f}\\,m"),
@@ -430,6 +439,13 @@ def _sec_input_parameters(
             ("Panel Thickness", f"{float(panel_thickness_m) * 1000.0:.1f}\\,mm")
         )
     rows.append(("Wall Emissivity $\\varepsilon$", eps_str))
+    if th.thermal_source == "user_input":
+        rows.append(("Operating Temperature (your input)",
+                     f"{th.T_wall_K:.0f}\\,K ($\\pm {_band_pct(th):.0f}\\%$)"))
+    st_res = physics.structural
+    if st_res.stress_source == "user_input":
+        rows.append(("Design Stress (your input)",
+                     f"{st_res.design_stress_MPa:.1f}\\,MPa $\\times$ {st_res.factor_of_safety:g}"))
 
     # Parameter names are author-controlled LaTeX strings (may contain math like $\varepsilon$).
     # Only the value column is user-derived and requires escaping.
@@ -506,9 +522,77 @@ def _plasma_sheath_display(th) -> str:
     return r"Yes ($M > 10.0$, alt $< 80$\,km)"
 
 
+_LOCATION_TEX = {"stagnation": "stagnation point", "panel": "skin panel"}
+
+# Load case -> the part and its Ashby mass index (core/mass_index.py).
+_LOAD_CASE_TEX = {
+    "panel_bending":   r"strength-limited panel in bending, $\rho/\sigma^{1/2}$",
+    "tension":         r"tension member, $\rho/\sigma$",
+    "panel_stiffness": r"stiffness-limited panel in bending, $\rho/E^{1/3}$",
+}
+
+
+def _rel_mass_cell(c) -> str:
+    """Relative part mass, or an en dash when there is none."""
+    if c.relative_mass is None or not math.isfinite(c.relative_mass):
+        return "--"
+    return f"{c.relative_mass:.2f}"
+
+
+def _band_text(th) -> str:
+    """The uncertainty band as the executive summary states it."""
+    if th.thermal_source in ("user_input", "turbine_inlet_override"):
+        return f"$\\pm{_band_pct(th):.0f}\\%$"
+    if th.uses_recovery_model:
+        return r"$\pm15\%$"
+    return r"heat flux $\pm20\%$"
+
+
+def _screening_basis(physics) -> str:
+    """The italic paragraph that opens the materials section."""
+    th = physics.thermal
+    tail = (r"Ablative coatings, thermal barrier coatings, and active cooling are not "
+            r"accounted for --- historical engineering solutions using these techniques "
+            r"may not appear in the viable list.}")
+    if th.thermal_source == "user_input":
+        return (r"\textit{Screening basis: the operating temperature you entered "
+                r"($T_{\text{wall}}$, Section~\ref{sec:thermal}) and its band. " + tail)
+    if th.thermal_source == "aerodynamic" and th.component_location == "panel":
+        return (r"\textit{Screening basis: the skin-panel recovery temperature "
+                r"($T_{\text{wall}}$, Section~\ref{sec:thermal}). Nose caps and leading "
+                r"edges on the same vehicle are stagnation points and run hotter, so a "
+                r"material that passes here may fail there. " + tail)
+    return (r"\textit{Screening basis: the stagnation-point wall temperature "
+            r"($T_{\text{wall}}$, Section~\ref{sec:thermal}) is used as a conservative "
+            r"upper bound for thermal viability. "
+            r"For blunt reentry vehicles this drives heat-shield design. "
+            r"For winged vehicles the fuselage bulk temperature is substantially lower, "
+            r"so materials shown here as marginal or not-viable at the stagnation point "
+            r"may be perfectly viable for structural panels away from the nose. " + tail)
+
+
+def _band_pct(th) -> float:
+    """Half-width of the temperature band in percent of nominal."""
+    return (th.T_wall_max_K / th.T_wall_K - 1.0) * 100.0 if th.T_wall_K > 0 else 0.0
+
+
+def _location_sentence(th) -> str:
+    """One sentence saying where the screened part sits (M < 5)."""
+    if th.component_location == "panel":
+        return (r"$T_{\text{wall}}$ is the recovery temperature of a \textbf{skin panel} "
+                r"under a turbulent boundary layer ($r = \mathrm{Pr}^{1/3} = 0.89$); "
+                r"a nose cap or leading edge on the same vehicle runs hotter, at "
+                f"the stagnation temperature of {th.T_stag_K:.0f}\\,K.")
+    return (r"$T_{\text{wall}}$ is the temperature at a \textbf{stagnation point} "
+            r"(nose cap, wing or inlet leading edge), where the flow is brought to "
+            r"rest ($r = 1$); skin panels away from it run cooler: to screen one, "
+            r"set the component location to skin panel.")
+
+
 def _sec_thermal(physics) -> str:
     th = physics.thermal
     atm = physics.atmosphere
+    r_rec = recovery_factor(th.component_location)
 
     lines = [r"\section{Thermal Analysis}\label{sec:thermal}"]
 
@@ -555,6 +639,28 @@ def _sec_thermal(physics) -> str:
         lines += [r"\bottomrule", r"\end{tabular}"]
         return "\n".join(lines)
 
+    if thermal_source == "user_input":
+        band = _band_pct(th)
+        lines += [
+            r"\textbf{Operating temperature from your own analysis.} "
+            f"$T_{{\\text{{wall}}}} = {th.T_wall_K:.0f}$\\,K was entered by the user, "
+            f"screened over a band of $\\pm {band:.0f}\\%$. "
+            r"MATVEC's flight-condition temperature models (recovery temperature, "
+            r"Sutton-Graves) and the transient panel solver are not used.",
+            "",
+            r"\subsection{Thermal Results Summary}",
+            r"\begin{tabular}{@{}ll@{}}",
+            r"\toprule",
+            r"Quantity & Value \\",
+            r"\midrule",
+            f"  $T_{{\\text{{wall}}}}$ nominal (your input) & {th.T_wall_K:.1f}\\,K \\\\",
+            f"  $T_{{\\text{{wall}}}}$ minimum ($-{band:.0f}\\%$) & {th.T_wall_min_K:.1f}\\,K \\\\",
+            f"  $T_{{\\text{{wall}}}}$ maximum ($+{band:.0f}\\%$) & {th.T_wall_max_K:.1f}\\,K \\\\",
+            r"\bottomrule",
+            r"\end{tabular}",
+        ]
+        return "\n".join(lines)
+
     if th.uses_recovery_model:
         # --- Recovery Temperature Model (M < 5) ---
         # Say which model the tool uses, not what it is "not applicable" for.
@@ -565,20 +671,17 @@ def _sec_thermal(physics) -> str:
             r"heating for $M \geq 5$ (radiative heating is neglected; it becomes "
             r"significant only above about 10\,km/s \cite{tauber1989}). "
             r"This envelope is in the recovery regime --- $T_{\text{wall}}$ is computed "
-            r"directly from the recovery formula with a turbulent recovery factor of "
-            r"$r = 0.85$. Each correlation is applied within its calibrated range. "
-            r"$T_{\text{wall}}$ represents the stagnation-point temperature at the nose tip / "
-            r"leading edge; bulk fuselage temperatures are substantially lower "
-            r"(Section~\ref{sec:component_zones} reports per-zone $T$ and $\sigma$ "
-            r"with locally scaled multipliers). "
+            r"directly from the recovery formula. Each correlation is applied within "
+            r"its calibrated range. "
+            + _location_sentence(th) + " "
             r"Ablative coatings, thermal barrier coatings, and active cooling are "
             r"\textbf{not} modelled --- they would relax the constraint.",
             r"\subsection{Aerodynamic Heating --- Recovery Temperature Model}",
             r"\begin{align}",
             r"T_{\text{wall}} &= T_{\text{amb}}\!\left(1 + r\,\frac{\gamma-1}{2}\,M^2\right),"
-            r"\quad r = 0.85 \text{ (turbulent)} \\",
+            + f"\\quad r = {r_rec:.2f} \\text{{ ({_LOCATION_TEX[th.component_location]})}} \\\\",
             (f"&= {atm.temperature_K:.2f}"
-             f"\\!\\left(1 + 0.85 \\times \\frac{{0.4}}{{2}} \\times {physics.peak_mach:.3f}^2\\right) \\\\"),
+             f"\\!\\left(1 + {r_rec:.2f} \\times \\frac{{0.4}}{{2}} \\times {physics.peak_mach:.3f}^2\\right) \\\\"),
             f"&= {th.T_wall_K:.1f}\\;\\text{{K}}",
             r"\end{align}",
             r"The recovery temperature model is the appropriate thermal framework for sustained "
@@ -615,10 +718,17 @@ def _sec_thermal(physics) -> str:
             r"For winged vehicles and lifting bodies, fuselage bulk temperatures are "
             r"substantially lower than the stagnation value; structural material selection "
             r"for panels away from the nose should use vehicle-specific aeroheating analysis. "
-            r"Section~\ref{sec:component_zones} reports per-zone $T$ and $\sigma$ values "
-            r"using category-level multipliers as a first-order approximation. "
+            r"If such an analysis gives a panel temperature, enter that temperature "
+            r"as your own operating temperature and MATVEC screens the panel at it. "
             r"Ablative coatings, thermal barrier coatings, and active cooling are \textbf{not} modelled.",
         ]
+        if th.panel_uses_stagnation_value:
+            lines.append(
+                r"\textbf{Skin panel requested.} MATVEC has no skin-panel heating "
+                r"model at Mach~$\geq$~5, so this report screens the panel against "
+                r"the stagnation-point value above. That is conservative: a real "
+                r"panel runs cooler."
+            )
 
         # 1. Sutton-Graves
         lines += [
@@ -719,6 +829,21 @@ def _fmt_mpa_sci(v: float) -> str:
 def _sec_structural(physics, vehicle_category: str = "general") -> str:
     s = physics.structural
     q_dyn_MPa = s.q_dyn_Pa / 1e6
+
+    if s.stress_source == "user_input":
+        return "\n".join([
+            r"\section{Structural Analysis}",
+            r"\textbf{Design stress from your own analysis.} MATVEC's load model "
+            r"(inertial load, dynamic pressure and restrained thermal stress) is not "
+            r"used. Every material must carry",
+            r"\begin{align}",
+            (f"\\sigma_{{\\text{{req}}}} &= \\text{{FoS}} \\times \\sigma_{{\\text{{design}}}} "
+             f"= {s.factor_of_safety:g} \\times {s.design_stress_MPa:.1f} "
+             f"= {s.sigma_combined_MPa:.1f}\\;\\text{{MPa}}"),
+            r"\end{align}",
+            r"at its operating temperature. No thermal stress is added per material: "
+            r"include it in the design stress if the part is restrained.",
+        ])
 
     # --- TPS-protected variant --------------------------------------------
     # For vehicles that could plausibly use a thermal protection system
@@ -1097,17 +1222,17 @@ def _sec_materials(
     lines = [
         r"\section{Materials Feasibility Results}\label{sec:materials}",
         "",
-        r"\textit{Screening basis: the stagnation-point wall temperature "
-        r"($T_{\text{wall}}$, Section~\ref{sec:thermal}) is used as a conservative "
-        r"upper bound for thermal viability. "
-        r"For blunt reentry vehicles this drives heat-shield design. "
-        r"For winged vehicles the fuselage bulk temperature is substantially lower, "
-        r"so materials shown here as marginal or not-viable at the stagnation point "
-        r"may be perfectly viable for structural panels away from the nose. "
-        r"Ablative coatings, thermal barrier coatings, and active cooling are not "
-        r"accounted for --- historical engineering solutions using these techniques "
-        r"may not appear in the viable list.}",
+        _screening_basis(physics),
         "",
+    ]
+    if physics.structural.stress_source == "user_input":
+        lines.append(
+            r"\textbf{One structural requirement.} Every material is checked "
+            r"against the same requirement, the factor of safety times your "
+            f"design stress: ${physics.structural.sigma_combined_MPa:.1f}$\\,MPa."
+        )
+    else:
+        lines += [
         r"\textbf{On the two $\sigma_{\text{req}}$ values in this report.} "
         r"Section~5 (Structural Analysis) reports a single reference "
         r"$\sigma_{\text{req}}$ computed with steel-like constants "
@@ -1123,6 +1248,8 @@ def _sec_materials(
         r"may pass even when its strength at $T_{\text{wall}}$ is below the "
         r"Section~5 reference $\sigma_{\text{req}}$ --- this is expected, not a "
         r"contradiction.",
+        ]
+    lines += [
         "",
         (f"\\begin{{center}}"
          f"\\colorbox{{{vc}}}{{\\parbox{{0.85\\textwidth}}"
@@ -1139,6 +1266,7 @@ def _sec_materials(
             len(match.viable),
             vehicle_mass_kg=float(getattr(physics, "vehicle_mass_kg", 0.0)),
             cost_ceiling_usd=float(cost_ceiling_usd or 0.0),
+            load_case=match.load_case,
         )
 
     if match.tps_coatings:
@@ -1175,11 +1303,10 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
     ``materials`` list (no nominal viable material), returns an empty
     string so the section is silently omitted from the PDF.
 
-    The section is inserted between the materials longtable
-    (Section~\\ref{sec:materials}) and the component-zone refinement,
-    so a reader who just finished reviewing the viable list immediately
-    sees "...and here is how that list holds up under realistic input
-    uncertainty" before drilling into per-zone detail.
+    The section follows the materials longtable
+    (Section~\\ref{sec:materials}), so a reader who just finished reviewing
+    the viable list immediately sees "...and here is how that list holds
+    up under realistic input uncertainty".
 
     The tornado PNG is written to ``aux_files`` under a stable name
     (``sensitivity_tornado.png``) — the same mechanism the Pareto
@@ -1325,108 +1452,6 @@ def _sec_sensitivity(sensitivity, aux_files: dict) -> str:
     return "\n".join(lines)
 
 
-def _sec_component_zones(physics, match: MatchResult) -> str:
-    """Per-zone material recommendations.
-
-    The whole-vehicle MatchResult rendered in Section~\\ref{sec:materials}
-    represents the *worst* zone of the vehicle --- the leading edge or
-    stagnation point where $T_{\\text{wall}}$ and $\\sigma_{\\text{req}}$
-    peak. A real airframe is built out of zones with very different thermal
-    and structural demands. This section decomposes the vehicle into named
-    zones with locally scaled multipliers (see ``core/component_zones.py``)
-    and re-runs the matching pipeline against each zone separately, so a
-    user can see what materials become viable at internal / leeward / aft
-    locations the whole-vehicle screen rejected.
-    """
-    # Local import keeps the dependency one-way and avoids a circular import
-    # if the zone module ever needs anything from latex_export in the future.
-    from core.component_zones import evaluate_zones
-
-    zone_results = evaluate_zones(physics, match.vehicle_category)
-    if not zone_results:
-        return ""  # unknown category — silently omit the section
-
-    vc_label = _VEHICLE_CATEGORY_LABELS.get(
-        match.vehicle_category, match.vehicle_category
-    )
-
-    lines = [
-        r"\section{Per-Zone Material Recommendations}\label{sec:component_zones}",
-        "",
-        r"\textit{The whole-vehicle results in Section~\ref{sec:materials} "
-        r"represent the \emph{worst} zone of the vehicle --- the leading "
-        r"edge or stagnation point where $T_{\text{wall}}$ and "
-        r"$\sigma_{\text{req}}$ peak. A real airframe is built out of zones "
-        r"with very different thermal and structural demands: an internal "
-        r"spar 10\,cm aft of the nose sees a fraction of the leading-edge "
-        r"temperature. This section decomposes the vehicle into named zones "
-        r"using per-category thermal and structural multipliers (engineering "
-        r"estimates documented in \texttt{core/component\_zones.py}, derived "
-        r"from recovery-factor variation with local flow angle and "
-        r"membrane-vs-bending stress distribution) and re-runs the matching "
-        r"pipeline against each zone separately. The first zone in each "
-        r"category is the calibration anchor: its multipliers are unity, so "
-        r"its viable list reproduces the whole-vehicle result.}",
-        "",
-        f"Vehicle category: \\textbf{{{_tex_escape(vc_label)}}}. "
-        f"Zones evaluated: {len(zone_results)}.",
-        "",
-    ]
-
-    for i, zr in enumerate(zone_results, start=1):
-        z = zr.zone
-        lines += [
-            f"\\subsection{{Zone {i}: {_tex_escape(z.name)}}}",
-            f"\\textit{{{_tex_escape(z.description)}}}",
-            "",
-            r"\begin{tabular}{@{}lr@{}}",
-            r"\toprule",
-            r"Quantity & Value \\",
-            r"\midrule",
-            f"  $T_{{\\text{{wall, zone}}}}$ & {zr.T_wall_zone_K:.1f}\\,K \\\\",
-            f"  $\\sigma_{{\\text{{req, zone}}}}$ & {zr.sigma_req_zone_MPa:.2f}\\,MPa \\\\",
-            f"  Thermal multiplier (rise basis) & {z.t_wall_multiplier:.2f} \\\\",
-            f"  Structural multiplier & {z.sigma_req_multiplier:.2f} \\\\",
-            r"\bottomrule",
-            r"\end{tabular}",
-            "",
-        ]
-
-        viable = list(zr.match.viable)
-        marginal = list(zr.match.marginal)
-        if viable:
-            lines.append(r"\textbf{Top viable materials for this zone:}")
-            lines.append(r"\begin{itemize}")
-            for c in viable[:3]:
-                lines.append(
-                    f"  \\item {_tex_escape(c.material.name)} "
-                    f"({_tex_escape(_cat_label(c.material.category))}, "
-                    f"$\\rho = {c.material.density_kgm3:.0f}$\\,kg/m$^3$, "
-                    f"thermal margin {c.thermal_margin_K:+.0f}\\,K)"
-                )
-            lines.append(r"\end{itemize}")
-        elif marginal:
-            lines.append(r"\textbf{No viable material at this zone; "
-                         r"closest marginal candidates:}")
-            lines.append(r"\begin{itemize}")
-            for c in marginal[:3]:
-                lines.append(
-                    f"  \\item {_tex_escape(c.material.name)} "
-                    f"({_tex_escape(_cat_label(c.material.category))}, "
-                    f"thermal margin {c.thermal_margin_K:+.0f}\\,K)"
-                )
-            lines.append(r"\end{itemize}")
-        else:
-            lines.append(
-                r"\textit{No single material satisfies this zone's "
-                r"requirements; refer to the whole-vehicle nearest-miss "
-                r"diagnostics in Section~\ref{sec:materials}.}"
-            )
-        lines.append("")
-
-    return "\n".join(lines)
-
-
 def _tps_coatings_table(coatings: list) -> list:
     """Dedicated LaTeX table for non-load-bearing TPS / ablator coatings."""
     lines = [
@@ -1454,8 +1479,13 @@ def _longtable_candidates(
     n_viable: int,
     vehicle_mass_kg: float = 0.0,
     cost_ceiling_usd: float = 0.0,
+    load_case: str = DEFAULT_LOAD_CASE,
 ) -> list:
     """Render the viable+marginal materials longtable.
+
+    Rows arrive in the engine's order (lightest part first for
+    ``load_case``); the Rel. mass column is each part's mass against the
+    first-ranked one (``MaterialCandidate.relative_mass``).
 
     The optional ``vehicle_mass_kg`` enables the "Est. material cost" column
     (Cost-Axis-on-Pareto-Front feature): per-row cost = ``cost_usd_per_kg
@@ -1475,14 +1505,14 @@ def _longtable_candidates(
         col_spec   = r"\begin{longtable}{p{2.5cm}lrrlrrrrr}"
         header_row = (
             r"Material & Cat. & Ceil.\,K & Margin\,K & Th. & "
-            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Score & Est.~Cost \\"
+            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Rel.~mass & Est.~Cost \\"
         )
         n_cols = 10
     else:
         col_spec   = r"\begin{longtable}{p{2.5cm}lrrlrrrr}"
         header_row = (
             r"Material & Cat. & Ceil.\,K & Margin\,K & Th. & "
-            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Score \\"
+            r"Str@T\,MPa & $\sigma_r$\,MPa & SM\% & Rel.~mass \\"
         )
         n_cols = 9
 
@@ -1552,7 +1582,7 @@ def _longtable_candidates(
                 f"{c.strength_at_T_wall_MPa:.0f} & "
                 f"{c.sigma_req_material_MPa:.0f} & "
                 f"{sm_str} & "
-                f"{c.score:.3f} & "
+                f"{_rel_mass_cell(c)} & "
                 f"{cost_cell} \\\\"
             )
         else:
@@ -1565,19 +1595,20 @@ def _longtable_candidates(
                 f"{c.strength_at_T_wall_MPa:.0f} & "
                 f"{c.sigma_req_material_MPa:.0f} & "
                 f"{sm_str} & "
-                f"{c.score:.3f} \\\\"
+                f"{_rel_mass_cell(c)} \\\\"
             )
 
     lines.append(r"\end{longtable}")
     # Notes sit under the table (\footnotetext takes a number, not a symbol).
     lines.append(
-        r"\textit{Order and score.} Rows are listed lightest first for aircraft "
-        r"and missiles, and by score, smallest first, otherwise; below Mach~5 "
-        r"(except turbines) ceramic-matrix composites go last. \textit{Score} is "
-        r"the smaller of the thermal and structural margin fractions, blended "
-        r"with a specific-strength margin for aircraft and missiles and reduced "
-        r"by 5 for ceramic-matrix composites below Mach~5: it is a ranking "
-        r"number, not a margin."
+        r"\textit{Order and relative mass.} Rows are listed lightest part "
+        r"first for the load case (" + _LOAD_CASE_TEX[load_case] + r"; "
+        r"\cite{ashby2011}); below Mach~5 (except turbines) ceramic-matrix "
+        r"composites go last. \textit{Rel.~mass} is the part's mass against "
+        r"the first row, for the same shape and load, using the strength at "
+        r"the checked temperature and the room-temperature modulus. It ranks "
+        r"parts; it does not size them (buckling and minimum gauge are not "
+        r"included)."
     )
     if sm_flag_needed:
         lines += [
@@ -2153,8 +2184,10 @@ def _sec_methodology(physics) -> str:
             r"\subsection{Thermal Model --- Recovery Temperature Model}",
             r"The wall temperature is computed directly from the adiabatic wall (recovery) "
             r"temperature formula: "
-            r"$T_{\text{wall}} = T_{\text{amb}}(1 + r\frac{\gamma-1}{2}M^2)$, $r = 0.85$ "
-            r"(turbulent flat-plate recovery factor). "
+            r"$T_{\text{wall}} = T_{\text{amb}}(1 + r\frac{\gamma-1}{2}M^2)$, "
+            r"with $r = 1$ at a stagnation point (the flow is brought to rest) and "
+            r"$r = \mathrm{Pr}^{1/3} = 0.89$ on a skin panel under a turbulent "
+            r"boundary layer. "
             r"This is the physically correct primary model for sustained flight at Mach~$<$~5, "
             r"where aerodynamic heating flux is below the threshold at which radiation equilibrium "
             r"becomes the limiting constraint. "
@@ -2176,7 +2209,51 @@ def _sec_methodology(physics) -> str:
             r"(q_{\text{total}} / \varepsilon\sigma_{SB})^{1/4}$.",
         ])
 
-    thermal_limitation = (
+    th = physics.thermal
+    if th.thermal_source == "user_input":
+        thermal_subsection = "\n".join([
+            r"\subsection{Thermal Input}",
+            r"The operating temperature and its band were entered by the user from "
+            r"their own thermal analysis or test data. No flight-condition "
+            r"temperature model and no transient panel solve were used.",
+        ])
+    if physics.structural.stress_source == "user_input":
+        structural_subsection = "\n".join([
+            r"\subsection{Structural Input}",
+            r"The design (limit) stress was entered by the user from their own load "
+            r"analysis. Each material must carry the factor of safety times that "
+            r"stress at its operating temperature, with its strength taken at that "
+            r"temperature; no inertial, dynamic-pressure or thermal-stress model is "
+            r"added.",
+        ])
+    else:
+        structural_subsection = "\n".join([
+            r"\subsection{Structural Model}",
+            r"The mechanical stress is the inertial load plus dynamic pressure spread uniformly "
+            r"over a reference cross-section $\pi (L/2)^2$, multiplied by the ultimate factor of "
+            r"safety of $1.5$ (14 CFR / CS 25.303 \cite{far25}). "
+            r"For most envelopes this term is small next to the restrained thermal stress, so the "
+            r"requirement is dominated by thermal stress. "
+            r"Reference constants $E_{\text{ref}} = 200$\,GPa and "
+            r"$\alpha_{\text{ref}} = 12 \times 10^{-6}$\,K$^{-1}$ define the structural requirement "
+            r"and are used directly for polymer matrix composites; "
+            r"material-specific values are used for metals, ceramics, and UHTCs.",
+        ])
+    if th.thermal_source == "user_input":
+        thermal_limitation = (
+            r"\medskip\noindent\textbf{Note:} $T_{\text{wall}}$ is the operating "
+            r"temperature you entered."
+        )
+    elif th.component_location == "panel":
+        thermal_limitation = (
+            r"\medskip\noindent\textbf{Note:} $T_{\text{wall}}$ is the skin-panel "
+            r"recovery temperature. Nose caps and leading edges on the same vehicle are "
+            r"stagnation points and run hotter; screen them with the stagnation-point "
+            r"location."
+        )
+    else:
+        thermal_limitation = None
+    thermal_limitation = thermal_limitation or (
         r"\medskip\noindent\textbf{Note:} $T_{\text{wall}}$ represents the worst-case "
         r"stagnation-point temperature at the nose tip or leading edge. "
         r"For slender winged vehicles such as aircraft and missiles, fuselage bulk skin "
@@ -2195,16 +2272,7 @@ def _sec_methodology(physics) -> str:
         "",
         thermal_limitation,
         "",
-        r"\subsection{Structural Model}",
-        r"The mechanical stress is the inertial load plus dynamic pressure spread uniformly "
-        r"over a reference cross-section $\pi (L/2)^2$, multiplied by the ultimate factor of "
-        r"safety of $1.5$ (14 CFR / CS 25.303 \cite{far25}). "
-        r"For most envelopes this term is small next to the restrained thermal stress, so the "
-        r"requirement is dominated by thermal stress. "
-        r"Reference constants $E_{\text{ref}} = 200$\,GPa and "
-        r"$\alpha_{\text{ref}} = 12 \times 10^{-6}$\,K$^{-1}$ define the structural requirement "
-        r"and are used directly for polymer matrix composites; "
-        r"material-specific values are used for metals, ceramics, and UHTCs.",
+        structural_subsection,
         "",
         r"\subsection{Propulsion Energy Model}",
         r"Work-energy theorem with a simplified flight-envelope energy integral. "
@@ -2316,8 +2384,8 @@ def generate_tex_source(
     parameter, not a physics input.
 
     ``sensitivity`` is an optional ``core.sensitivity.SensitivityResult``.
-    When supplied, a dedicated Sensitivity Analysis section is inserted
-    between the materials longtable and the component-zone refinement.
+    When supplied, a dedicated Sensitivity Analysis section follows the
+    materials and creep sections.
     When ``None`` (the default), the section is silently omitted --- this
     keeps the headless CLI and regression-snapshot tests backwards-
     compatible, since neither asks for sensitivity data.
@@ -2336,6 +2404,7 @@ def generate_tex_source(
             physics, match.vehicle_category,
             design_lifetime_hours=design_lifetime_hours,
             panel_thickness_m=panel_thickness_m,
+            load_case=match.load_case,
         ),
         _sec_atmospheric(physics),
         _sec_thermal(physics),
@@ -2346,7 +2415,6 @@ def generate_tex_source(
         _sec_transient_heat(physics, match, panel_thickness_m),
         _sec_creep_evaluation(physics, match, design_lifetime_hours),
         _sec_sensitivity(sensitivity, aux_files),
-        _sec_component_zones(physics, match),
         _sec_pareto(physics, match, aux_files),
         _sec_surrogate(physics, match),
         _sec_falsifiable(physics, match),

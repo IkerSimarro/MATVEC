@@ -119,3 +119,91 @@ class TestValidationCoverage(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+_VALIDATION_MD = (_PROJECT_ROOT / "VALIDATION.md").read_text(encoding="utf-8")
+
+
+class TestHandCalculation(unittest.TestCase):
+    """VALIDATION.md section 2 works Ti-5Al-2.5Sn on the Mach 3.2 skin
+    panel by hand. Each step here recomputes it from the database values
+    and the formulas, checks the engine agrees, and checks the document
+    quotes the same number."""
+
+    @classmethod
+    def setUpClass(cls):
+        from dataclasses import replace
+        from core.api import run_session
+        from core.presets import CANONICAL_PRESETS
+        result = run_session(replace(CANONICAL_PRESETS["SR-71 Blackbird"],
+                                     component_location="panel"), compile_pdf=False)
+        cls.physics = result.physics
+        cls.ti = next(c for c in result.match.viable if c.material.name == "Ti-5Al-2.5Sn")
+        cls.first = result.match.viable[0]
+        cls.T_amb = 221.65                                   # ISA, 25 km
+        cls.T_w = cls.T_amb * (1 + 0.89 * 0.2 * 3.2 ** 2)    # 625.66 K
+
+    def test_recovery_temperature(self):
+        self.assertAlmostEqual(self.physics.atmosphere.temperature_K, self.T_amb, places=2)
+        self.assertAlmostEqual(self.physics.thermal.T_wall_K, self.T_w, places=2)
+        self.assertAlmostEqual(self.physics.thermal.T_wall_max_K, 1.15 * self.T_w, places=2)
+        self.assertIn("625.7 K", _VALIDATION_MD)
+        self.assertIn("719.5 K", _VALIDATION_MD)
+
+    def test_temperature_limit(self):
+        self.assertEqual(self.ti.thermal_ceiling_K, 755.0)
+        self.assertAlmostEqual(755.0 - 1.15 * self.T_w, 35.5, places=1)
+        self.assertIn("+35.5 K", _VALIDATION_MD)
+
+    def test_required_stress(self):
+        thermal = 0.4 * 110e3 * 9.4e-6 * (self.T_w - self.T_amb)
+        self.assertAlmostEqual(thermal, 167.10, places=2)
+        self.assertAlmostEqual(self.physics.structural.sigma_combined_MPa, 0.0283, places=4)
+        self.assertAlmostEqual(self.ti.sigma_req_material_MPa,
+                               self.physics.structural.sigma_combined_MPa + thermal, places=6)
+        self.assertIn("167.1 MPa", _VALIDATION_MD)
+
+    def test_strength_at_temperature_is_interpolated(self):
+        strength = 620 + (self.T_w - 589) / (755 - 589) * (310 - 620)
+        self.assertAlmostEqual(self.ti.strength_at_T_wall_MPa, strength, places=6)
+        self.assertIn("551.5 MPa", _VALIDATION_MD)
+
+    def test_margin_of_safety(self):
+        self.assertAlmostEqual(self.ti.structural_margin_fraction, 2.30, places=2)
+        self.assertEqual(self.ti.structural_status, "pass")
+        self.assertIn("MS = 2.30", _VALIDATION_MD)
+
+    def test_creep(self):
+        import math
+        lmp = self.T_w * (20 + math.log10(3000))
+        self.assertAlmostEqual(self.ti.creep_lmp_value, lmp, places=3)
+        self.assertEqual(self.ti.creep_rupture_stress_MPa, 480.0)
+        self.assertAlmostEqual(self.ti.creep_margin_fraction, 480 / self.ti.sigma_req_material_MPa - 1)
+        self.assertIn("14,689", _VALIDATION_MD)
+
+    def test_relative_mass(self):
+        self.assertEqual(self.first.material.name, "Ti-6Al-2Sn-4Zr-2Mo")
+        self.assertAlmostEqual(self.ti.relative_mass, 1.09, places=2)
+        self.assertIn("1.09", _VALIDATION_MD)
+
+
+class TestFlightDataComparison(unittest.TestCase):
+    """VALIDATION.md section 1: Concorde at Mach 2.04, 18 km (ISA)."""
+
+    def test_concorde_temperatures(self):
+        from core.physics_engine import run_analysis
+        stag = run_analysis(2.04, 18.0, 78000.0, 0.15, component_location="stagnation")
+        panel = run_analysis(2.04, 18.0, 78000.0, 0.15, component_location="panel")
+        self.assertAlmostEqual(stag.thermal.T_wall_K, 397.0, delta=0.05)
+        self.assertAlmostEqual(panel.thermal.T_wall_K, 377.1, delta=0.05)
+        self.assertIn("397.0 K", _VALIDATION_MD)
+        self.assertIn("377.1 K", _VALIDATION_MD)
+
+
+class TestNoMatchHeadline(unittest.TestCase):
+    """The historical vehicles are sanity checks, not a scored validation."""
+
+    def test_no_score_or_acceptance_criterion(self):
+        self.assertNotIn("4 of 6", _VALIDATION_MD)
+        self.assertNotIn("Acceptance criterion", _VALIDATION_MD)
+        self.assertIn("Sanity checks", _VALIDATION_MD)
