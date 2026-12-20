@@ -13,6 +13,7 @@ Pipeline (match_materials):
                     stress (mechanical load x 1.5 + restrained thermal stress)
        transient  — for flights shorter than 300 s, the peak back-face
                     temperature from a 1D conduction solve replaces T_wall
+                    in the thermal and creep checks
        creep      — Larson-Miller rupture stress at (T, design lifetime)
   3. With an ablative layer, metals are re-checked as the substructure
      under it, at an assumed soak temperature.
@@ -385,11 +386,13 @@ def _evaluate_material(
     # ----- Transient-heat stage -----
     # Runs the 1D heat solver when (a) the flight is short enough
     # that steady-state is overly conservative AND (b) the material
-    # has a sourced c_p. Replaces the per-candidate thermal-status
-    # input with peak_backface_K so the structural/creep stages see
-    # the realistic internal soak. For sustained flights or
-    # materials without c_p, this stage is a no-op and the static
-    # T_wall is used as before.
+    # has a sourced c_p. The thermal check, and the creep check
+    # below, then use peak_backface_K, the realistic internal soak.
+    # The structural check above ran at the static T_wall and is not
+    # repeated. Restrained thermal stress grows with temperature and a
+    # metal's strength falls, so for metals T_wall is conservative. For
+    # sustained flights or materials without c_p, this stage is a
+    # no-op and the static T_wall is used throughout.
     transient_status_local = "not_applicable"
     transient_peak_surface = None
     transient_peak_backface = None
@@ -444,8 +447,8 @@ def _evaluate_material(
             )
             if _physically_sensible and _backface < T_eval:
                 # Use the transient backface peak as the operative
-                # thermal screening temperature. Re-evaluate thermal +
-                # structural at this lower temperature.
+                # screening temperature: re-check thermal here (creep
+                # below uses it too). Structural stays at T_wall.
                 T_eval = _backface
                 T_eval_max = T_eval
                 t_status, ceiling, t_margin, t_notes = _thermal_status(
