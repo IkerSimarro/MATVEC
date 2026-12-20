@@ -122,7 +122,7 @@ class SessionSchema:
 
     # ---- Your own numbers (optional) ----
     # From the user's own thermal or load analysis. When set, they replace
-    # MATVEC's flight-condition models (core/api.py apply_own_numbers).
+    # MATVEC's flight-condition models (core/api.py apply_session_overrides).
     # Operating temperature of the part [K], screened over a band of
     # +/- operating_temp_band_pct.
     operating_temp_K: float | None = None
