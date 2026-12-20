@@ -604,7 +604,6 @@ _COMPILE_PRESETS = (
 )
 
 
-@unittest.skipUnless(_PDFLATEX, "pdflatex not on PATH")
 class TestOwnNumbersInTheReport(unittest.TestCase):
     """With the user's own temperature and stress the report says so and
     does not print the flight-condition derivations it did not use."""
@@ -652,6 +651,7 @@ class TestSkinPanelInTheReport(unittest.TestCase):
         self.assertIn("Screening basis: the skin-panel recovery temperature", self.tex)
 
 
+@unittest.skipUnless(_PDFLATEX, "pdflatex not on PATH")
 class TestReportCompilesCleanly(unittest.TestCase):
     """pdflatex runs in nonstop mode, so a LaTeX error still gives a PDF,
     just a wrong one. These tests read the log instead of the exit code."""
