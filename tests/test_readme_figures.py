@@ -1,9 +1,10 @@
 """Pin the numbers the README figure and worked example are built from.
 
 ``scripts/make_readme_figures.py`` turns the validation run into the
-README's validation plot and prints the SR-71 worked example. These
-tests check that the plotted data says the same thing as VALIDATION.md,
-so the figure cannot drift from the table it summarises.
+README's validation plot and prints the worked example (the Mach 3.2
+leading edge against the skin panel). These tests check that the
+plotted data says the same thing as VALIDATION.md and that the README
+quotes the worked example's numbers, so neither can drift.
 """
 
 from __future__ import annotations
@@ -21,9 +22,9 @@ for _p in (_PROJECT_ROOT, _SCRIPTS_DIR):
 
 from make_readme_figures import (  # noqa: E402
     plot_validation,
-    sr71_worked_example,
     status_label,
     validation_points,
+    worked_example,
 )
 from run_validation import VALIDATION_CASES  # noqa: E402
 
@@ -93,27 +94,51 @@ class TestValidationPlot(unittest.TestCase):
             self.assertEqual(out.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
 
 
-class TestSr71WorkedExample(unittest.TestCase):
+class TestWorkedExample(unittest.TestCase):
+    """Same aircraft and flight condition, two locations on it."""
 
     @classmethod
     def setUpClass(cls):
-        cls.text = sr71_worked_example()
+        cls.text = worked_example()
+        cls.leading_edge, cls.skin_panel = cls.text.split("\n\n")
 
-    def test_lists_the_three_example_materials_with_their_verdicts(self):
-        for line in (
-            "Ti-5Al-2.5Sn",
-            "Ti-6Al-4V",
-            "2024-T3",
-        ):
-            self.assertIn(line, self.text)
-        self.assertRegex(self.text, r"Ti-5Al-2\.5Sn\s.*viable")
-        # Ti-6Al-4V's 625 K ceiling is just below the 626 K skin panel.
-        self.assertRegex(self.text, r"Ti-6Al-4V\s.*not_viable \(thermal fail\)")
-        self.assertRegex(self.text, r"2024-T3\s.*not_viable")
+    def test_location_sets_the_temperature(self):
+        self.assertRegex(self.leading_edge, r"T_wall nominal\s+675\.6 K")
+        self.assertRegex(self.leading_edge, r"T_wall band\s+574\.3 \.\. 776\.9 K")
+        self.assertRegex(self.skin_panel, r"T_wall nominal\s+625\.7 K")
+        self.assertRegex(self.skin_panel, r"T_wall band\s+531\.8 \.\. 719\.5 K")
 
-    def test_reports_the_envelope_numbers(self):
-        for label in ("T_amb", "V", "T_wall", "sigma_req"):
-            self.assertIn(label, self.text)
+    def test_leading_edge_passes_one_titanium_alloy(self):
+        self.assertIn("viable: 1, marginal: 6", self.leading_edge)
+        self.assertRegex(self.leading_edge, r"Ti-6Al-2Sn-4Zr-2Mo\s.*1\.00\s+viable")
+        # 755 K clears the nominal 676 K but not the 777 K worst case.
+        self.assertRegex(self.leading_edge, r"Ti-5Al-2\.5Sn\s.*marginal \(thermal marginal\)")
+
+    def test_skin_panel_passes_two_ranked_by_mass(self):
+        self.assertIn("viable: 2, marginal: 5", self.skin_panel)
+        self.assertRegex(self.skin_panel, r"Ti-6Al-2Sn-4Zr-2Mo\s.*1\.00\s+viable")
+        self.assertRegex(self.skin_panel, r"Ti-5Al-2\.5Sn\s.*1\.09\s+viable")
+
+    def test_ti64_and_2024_fail_at_both_locations(self):
+        for block in (self.leading_edge, self.skin_panel):
+            self.assertRegex(block, r"Ti-6Al-4V\s.*not_viable \(thermal fail\)")
+            self.assertRegex(block, r"2024-T3\s.*not_viable \(thermal fail\)")
+
+
+class TestReadme(unittest.TestCase):
+    """The README quotes the worked example and makes no vehicle score."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.readme = (_PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+
+    def test_quotes_the_worked_example(self):
+        for number in ("676 K", "777 K", "626 K", "720 K", "1.09"):
+            self.assertIn(number, self.readme)
+
+    def test_no_historical_score(self):
+        self.assertNotIn("4 of 6", self.readme)
+        self.assertNotIn("strong matches", self.readme)
 
 
 if __name__ == "__main__":

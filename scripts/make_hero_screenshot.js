@@ -1,6 +1,6 @@
 // Regenerate docs/img/hero.png, the README screenshot of the app.
 //
-// It opens the running app on its default example (SR-71 Blackbird) and
+// It opens the running app on its default example (Mach 3.2 leading edge) and
 // captures the first screen at 1440 x 900, at 2x pixel density.
 //
 // Usage, from the repository root:

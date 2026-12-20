@@ -1,4 +1,4 @@
-"""Generate the README's validation figure and print the SR-71 worked example.
+"""Generate the README's validation figure and print its worked example.
 
 Every number in the README's validation and worked-example sections is
 copied from this script's output, so the README cannot drift from what
@@ -7,7 +7,8 @@ the code computes.
 Usage (from project root):
     python scripts/make_readme_figures.py
 
-Writes ``docs/img/validation.png`` and prints the SR-71 numbers.
+Writes ``docs/img/validation.png`` and prints the worked example: the
+Mach 3.2 leading edge and skin panel presets, side by side.
 """
 
 from __future__ import annotations
@@ -28,9 +29,11 @@ for _p in (_PROJECT_ROOT, _PROJECT_ROOT / "scripts"):
         sys.path.insert(0, str(_p))
 
 from core.api import run_session                  # noqa: E402
+from core.session import json_to_session          # noqa: E402
 from run_validation import VALIDATION_CASES, evaluate_case  # noqa: E402
 
 VALIDATION_FIGURE = _PROJECT_ROOT / "docs" / "img" / "validation.png"
+PRESETS_DIR = _PROJECT_ROOT / "presets"
 
 # Chart colours. Blue and orange are the first two slots of a
 # colour-blind-checked categorical palette; status colours are only ever
@@ -165,13 +168,17 @@ def plot_validation(points: list[ValidationPoint], out_path: Path) -> None:
     plt.close(fig)
 
 
-_SR71_EXAMPLE_MATERIALS = ("Ti-5Al-2.5Sn", "Ti-6Al-4V", "2024-T3")
+# The README's worked example: one flight condition, two locations.
+_WORKED_EXAMPLE_PRESETS = (
+    ("Leading edge", "mach_3_2_leading_edge.json"),
+    ("Skin panel", "mach_3_2_skin_panel.json"),
+)
+_WORKED_EXAMPLE_MATERIALS = ("Ti-6Al-2Sn-4Zr-2Mo", "Ti-5Al-2.5Sn", "Ti-6Al-4V", "2024-T3")
 
 
-def sr71_worked_example() -> str:
-    """The SR-71 numbers quoted in the README's worked example."""
-    case = next(c for c in VALIDATION_CASES if c.vehicle == "SR-71 Blackbird")
-    result = run_session(case.envelope, compile_pdf=False)
+def _location_block(label: str, file_name: str) -> str:
+    session = json_to_session((PRESETS_DIR / file_name).read_text(encoding="utf-8"))
+    result = run_session(session, compile_pdf=False)
     thermal, structural, match = (
         result.physics.thermal, result.physics.structural, result.match)
     every_candidate = {
@@ -179,38 +186,43 @@ def sr71_worked_example() -> str:
         for bucket in (match.not_viable, match.marginal, match.tps_coatings, match.viable)
         for c in bucket
     }
-    env = case.envelope
     lines = [
-        f"SR-71 worked example: M{env.mach:g}, {env.alt_km:g} km, "
-        f"{env.vehicle_category}, {env.design_lifetime_hours:,.0f} h design lifetime",
-        f"  T_amb            {thermal.T_ambient_K:7.1f} K",
-        f"  V                {thermal.velocity_ms:7.1f} m/s",
-        f"  T_wall nominal   {thermal.T_wall_K:7.1f} K",
-        f"  T_wall band      {thermal.T_wall_min_K:7.1f} .. {thermal.T_wall_max_K:.1f} K",
-        f"  sigma_mechanical {structural.sigma_combined_MPa:7.3f} MPa "
-        f"(1.5 x (m g n / A_ref + q_dyn), A_ref = {structural.A_ref_m2:.0f} m^2)",
-        "",
-        f"  {'material':14s} {'ceiling':>8s} {'sigma_req':>10s} {'strength':>9s} "
-        f"{'str.margin':>10s} {'creep':>9s}  verdict",
+        f"{label} (presets/{file_name}): M{session.mach:g}, {session.alt_km:g} km, "
+        f"{session.component_location}, {session.design_lifetime_hours:,.0f} h, "
+        f"load case {match.load_case}",
+        f"  T_amb              {thermal.T_ambient_K:7.1f} K",
+        f"  V                  {thermal.velocity_ms:7.1f} m/s",
+        f"  T_wall nominal     {thermal.T_wall_K:7.1f} K",
+        f"  T_wall band        {thermal.T_wall_min_K:7.1f} .. {thermal.T_wall_max_K:.1f} K",
+        f"  sigma_mechanical   {structural.sigma_combined_MPa:7.3f} MPa",
+        f"  {'material':18s} {'ceiling':>8s} {'sigma_req':>10s} {'strength':>9s} "
+        f"{'MS':>6s} {'creep':>9s} {'rel.mass':>8s}  verdict",
     ]
-    for name in _SR71_EXAMPLE_MATERIALS:
+    for name in _WORKED_EXAMPLE_MATERIALS:
         c = every_candidate[name]
+        rel = f"{c.relative_mass:.2f}" if c.relative_mass is not None else "-"
         lines.append(
-            f"  {name:14s} {c.thermal_ceiling_K:6.0f} K {c.sigma_req_material_MPa:6.1f} MPa "
-            f"{c.strength_at_T_wall_MPa:5.0f} MPa {c.structural_margin_fraction:+9.0%} "
-            f"{c.creep_status:>9s}  {c.overall_status} (thermal {c.thermal_status})"
+            f"  {name:18s} {c.thermal_ceiling_K:6.0f} K {c.sigma_req_material_MPa:6.1f} MPa "
+            f"{c.strength_at_T_wall_MPa:5.0f} MPa {c.structural_margin_fraction:6.2f} "
+            f"{c.creep_status:>9s} {rel:>8s}  {c.overall_status} (thermal {c.thermal_status})"
         )
     lines.append(
         f"  viable: {len(match.viable)}, marginal: {len(match.marginal)}, "
-        f"not viable: {len(match.not_viable)}"
+        f"not viable: {len(match.not_viable)}, filtered out: {len(match.regime_rejected)}"
     )
     return "\n".join(lines)
+
+
+def worked_example() -> str:
+    """The numbers quoted in the README's worked example, one block per
+    location, separated by a blank line."""
+    return "\n\n".join(_location_block(label, f) for label, f in _WORKED_EXAMPLE_PRESETS)
 
 
 def main() -> None:
     plot_validation(validation_points(), VALIDATION_FIGURE)
     print(f"wrote {VALIDATION_FIGURE.relative_to(_PROJECT_ROOT)}\n")
-    print(sr71_worked_example())
+    print(worked_example())
 
 
 if __name__ == "__main__":
